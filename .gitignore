@@ -1,0 +1,42 @@
+# Local environment settings and secrets (only reviewed examples are public)
+**/.env
+**/.env.*
+!**/.env.*.example
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12
+**/*.kdbx
+**/acme.json
+
+# Persistent service data, worlds, database files and backup archives
+**/data/
+**/backups/
+/backup/
+_archive/
+*.tar
+*.tar.*
+*.tgz
+*.zip
+*.7z
+*.rar
+*.partial
+*.sql
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+
+# Generated build/dependency artifacts
+**/node_modules/
+**/dist/
+**/bin/
+**/obj/
+**/.vs/
+
+# Private local inventories, migration records and test evidence
+/Server-Inventur.md
+/Service-Katalog.md
+/Migrationsplan.md
+/infra/VALIDATION.md

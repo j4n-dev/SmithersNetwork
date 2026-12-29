@@ -1,0 +1,103 @@
+services:
+  docker-socket-proxy:
+    image: ${SOCKET_PROXY_IMAGE}
+    restart: unless-stopped
+    environment:
+      CONTAINERS: "1"
+      PING: "1"
+      VERSION: "1"
+      POST: "0"
+      ALLOW_START: "1"
+      ALLOW_RESTARTS: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [mc-panel-internal]
+    security_opt: [no-new-privileges:true]
+    logging: &logs
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  mariadb:
+    image: ${PANEL_DB_IMAGE}
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:-}"
+      MYSQL_DATABASE: "${DB_NAME}"
+      MYSQL_USER: "${DB_USER}"
+      MYSQL_PASSWORD: "${DB_PASSWORD:-}"
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    networks: [mc-panel-internal]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt: [no-new-privileges:true]
+    logging: *logs
+
+  backend:
+    build:
+      context: ./backend
+      args:
+        APP_UID: "${PANEL_UID}"
+    restart: unless-stopped
+    environment:
+      DB_HOST: mariadb
+      DB_PORT: "3306"
+      DB_NAME: "${DB_NAME}"
+      DB_USER: "${DB_USER}"
+      DB_PASSWORD: "${DB_PASSWORD:-}"
+      JWT_SECRET: "${JWT_SECRET:-}"
+      JWT_EXPIRY_MINUTES: "${JWT_EXPIRY_MINUTES}"
+      DISCORD_CLIENT_ID: "${DISCORD_CLIENT_ID:-}"
+      DISCORD_CLIENT_SECRET: "${DISCORD_CLIENT_SECRET:-}"
+      DISCORD_REDIRECT_URI: "${DISCORD_REDIRECT_URI}"
+      DEFAULT_ADMIN_DISCORD_ID: "${DEFAULT_ADMIN_DISCORD_ID:-}"
+      SOCKET_PROXY_HOST: docker-socket-proxy
+      SOCKET_PROXY_PORT: "2375"
+      SMITHERS_COMPOSE_PROJECT: smithers-${ENVIRONMENT}
+    volumes:
+      # Preserve the container-side legacy paths used by the panel's stored service config.
+      - ../minecraft/data/${ENVIRONMENT}/gtnh/data:/home/minecraft/SmithersNetwork/data/gtnh/data:rw
+      - ../minecraft/data/${ENVIRONMENT}/atm10/data:/home/minecraft/SmithersNetwork/data/atm10/data:rw
+    depends_on:
+      docker-socket-proxy:
+        condition: service_started
+      mariadb:
+        condition: service_healthy
+    networks: [mc-panel-web, mc-panel-internal, mc-panel-egress, minecraft-control]
+    security_opt: [no-new-privileges:true]
+    logging: *logs
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on: [backend]
+    networks: [app-proxy, mc-panel-web]
+    labels:
+      traefik.enable: "${PANEL_ROUTE_ENABLED:-false}"
+      traefik.docker.network: smithers-${ENVIRONMENT}-web
+      traefik.http.routers.mc-panel.rule: "Host(`${PANEL_HOST}`)"
+      traefik.http.routers.mc-panel.entrypoints: websecure
+      traefik.http.services.mc-panel.loadbalancer.server.port: "8080"
+      traefik.http.middlewares.mc-panel-compress.compress: "true"
+      traefik.http.routers.mc-panel.middlewares: mc-panel-compress
+    security_opt: [no-new-privileges:true]
+    logging: *logs
+
+networks:
+  app-proxy:
+    name: smithers-${ENVIRONMENT}-web
+  mc-panel-web:
+    internal: true
+  mc-panel-internal:
+    internal: true
+  mc-panel-egress:
+    internal: false
+  minecraft-control:
+    name: smithers-${ENVIRONMENT}-minecraft-control
+    internal: true
+
+volumes:
+  mariadb-data:

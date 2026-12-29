@@ -1,0 +1,132 @@
+services:
+  gtnh:
+    image: ${GTNH_IMAGE}
+    profiles: [gtnh]
+    restart: unless-stopped
+    stop_grace_period: 120s
+    tty: true
+    stdin_open: true
+    environment:
+      EULA: "TRUE"
+      TYPE: GTNH
+      GTNH_PACK_VERSION: "${GTNH_PACK_VERSION}"
+      MEMORY: "${GTNH_MEMORY}"
+      RCON_PASSWORD: "${GTNH_RCON_PASSWORD:-}"
+      MODS: |
+        https://github.com/GTNewHorizons/spark/releases/download/v0.0.16-pre/spark-forge1710-1.10-SNAPSHOT.jar
+        https://github.com/GTNewHorizons/worldedit-gtnh/releases/download/v0.0.9/worldedit-v0.0.9.jar
+        https://mediafilez.forgecdn.net/files/2435/506/VeinMiner-1.7.10-0.36.0.496%2B28a7f13.jar
+        https://mediafilez.forgecdn.net/files/2214/959/MineMenu-1.7.10-1.2.0.B44-universal.jar
+      DUMP_SERVER_PROPERTIES: "FALSE"
+      CREATE_CONSOLE_IN_PIPE: "true"
+      WHITELIST: "${GTNH_WHITELIST:-}"
+      OPS: "${GTNH_OPS:-}"
+      UID: "${MC_UID}"
+      GID: "${MC_GID}"
+    volumes:
+      - ./data/${ENVIRONMENT}/gtnh/data:/data
+    networks: [minecraft-proxy, minecraft-control]
+    labels:
+      smithers.managed: "true"
+      traefik.enable: "true"
+      traefik.docker.network: smithers-${ENVIRONMENT}-minecraft
+      traefik.tcp.routers.gtnh.entrypoints: mcgtnh
+      traefik.tcp.routers.gtnh.rule: "HostSNI(`*`)"
+      traefik.tcp.routers.gtnh.service: gtnh
+      traefik.tcp.services.gtnh.loadbalancer.server.port: "25565"
+    logging: &logs
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  atm10:
+    image: ${ATM10_IMAGE}
+    profiles: [atm10]
+    restart: unless-stopped
+    stop_grace_period: 120s
+    tty: true
+    stdin_open: true
+    environment:
+      EULA: "TRUE"
+      TYPE: AUTO_CURSEFORGE
+      VERSION: "${ATM10_MC_VERSION}"
+      NEOFORGE_VERSION: "${ATM10_NEOFORGE_VERSION}"
+      CF_API_KEY: "${CURSEFORGE_API_KEY:-}"
+      CF_SLUG: all-the-mods-10
+      CF_FILE_ID: "${ATM10_CF_FILE_ID}"
+      CF_EXCLUDE_MODS: |
+        better-advancements
+        clean-tooltips
+        colorful-hearts
+        dark-mode-everywhere
+        equipment-compare
+        euphoria-patches
+        extreme-sound-muffler
+        fix-gpu-memory-leak
+        iceberg
+        irisshaders
+        justenoughbreeding
+        just-enough-mekanism-multiblocks
+        just-enough-professions-jep
+        just-zoom
+        keybindspurger
+        konkrete
+        legendary-tooltips
+        model-gap-fix
+        more-overlays
+        neoauth
+        packmenu
+        prism-lib
+        rainboows
+        reeses-sodium-options
+        simple-weather
+        simple-backups
+        sodium-extra
+        sodium
+        toast-control
+        wits
+        smithing-template-viewer
+        colorwheel
+        colorwheel-patcher
+      CURSEFORGE_FILES: |
+        chunky-pregenerator-forge:6383261
+        worldedit:5830452
+        simple-backups:7801078
+        petrolpark-library:7796188
+        petrols-parts:7822962
+      SYNC_SKIP_NEWER_IN_DESTINATION: "false"
+      INIT_MEMORY: "${ATM10_INIT_MEMORY}"
+      MAX_MEMORY: "${ATM10_MAX_MEMORY}"
+      JVM_XX_OPTS: "-XX:+UseZGC -XX:+ZGenerational -XX:SoftMaxHeapSize=${ATM10_SOFT_HEAP} -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:+PerfDisableSharedMem -XX:+UseDynamicNumberOfGCThreads"
+      RCON_PASSWORD: "${ATM10_RCON_PASSWORD:-}"
+      OPS: "${ATM10_OPS:-}"
+      WHITELIST: "${ATM10_WHITELIST:-}"
+      MOTD: "${ATM10_MOTD}"
+      MAX_TICK_TIME: "-1"
+      MAX_PLAYERS: "${ATM10_MAX_PLAYERS}"
+      ALLOW_FLIGHT: "TRUE"
+      DIFFICULTY: normal
+      SPAWN_PROTECTION: "0"
+      VIEW_DISTANCE: "10"
+      SIMULATION_DISTANCE: "8"
+      UID: "${MC_UID}"
+      GID: "${MC_GID}"
+    volumes:
+      - ./data/${ENVIRONMENT}/atm10/data:/data
+      - ./data/${ENVIRONMENT}/atm10/extramods:/mods
+    networks: [minecraft-proxy, minecraft-control]
+    labels:
+      smithers.managed: "true"
+      traefik.enable: "true"
+      traefik.docker.network: smithers-${ENVIRONMENT}-minecraft
+      traefik.tcp.routers.atm10.entrypoints: mcatm10
+      traefik.tcp.routers.atm10.rule: "HostSNI(`*`)"
+      traefik.tcp.routers.atm10.service: atm10
+      traefik.tcp.services.atm10.loadbalancer.server.port: "25565"
+    logging: *logs
+
+networks:
+  minecraft-proxy:
+    name: smithers-${ENVIRONMENT}-minecraft
+  minecraft-control:
+    name: smithers-${ENVIRONMENT}-minecraft-control
+    internal: true

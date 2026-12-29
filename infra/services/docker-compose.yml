@@ -1,0 +1,25 @@
+services:
+  obsidian-livesync:
+    image: ${COUCHDB_IMAGE}
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Berlin
+      COUCHDB_USER: "${COUCHDB_USER}"
+      COUCHDB_PASSWORD: "${COUCHDB_PASSWORD:-}"
+    volumes:
+      - ./data/${ENVIRONMENT}/obsidian/data:/opt/couchdb/data
+      - ./data/${ENVIRONMENT}/obsidian/config:/opt/couchdb/etc/local.d
+    networks: [app-proxy]
+    labels:
+      traefik.enable: "${OBSIDIAN_ROUTE_ENABLED:-false}"
+      traefik.docker.network: smithers-${ENVIRONMENT}-web
+      traefik.http.routers.obsidian.rule: "Host(`${OBSIDIAN_HOST}`)"
+      traefik.http.routers.obsidian.entrypoints: websecure
+      traefik.http.services.obsidian.loadbalancer.server.port: "5984"
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+networks:
+  app-proxy:
+    name: smithers-${ENVIRONMENT}-web

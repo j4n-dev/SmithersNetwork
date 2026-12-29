@@ -1,0 +1,65 @@
+services:
+  factorio:
+    image: ${FACTORIO_IMAGE}
+    profiles: [factorio]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      PUID: "${FACTORIO_UID}"
+      PGID: "${FACTORIO_GID}"
+      TZ: Europe/Berlin
+      SAVE_NAME: "${FACTORIO_SAVE_NAME}"
+      LOAD_LATEST_SAVE: "true"
+      UPDATE_MODS_ON_START: "${FACTORIO_UPDATE_MODS}"
+      USERNAME: "${FACTORIO_USERNAME:-}"
+      TOKEN: "${FACTORIO_TOKEN:-}"
+      DLC_SPACE_AGE: "false"
+      DISABLE_SPACE_AGE: "true"
+    volumes:
+      - ./data/${ENVIRONMENT}/factorio:/factorio
+    networks: [games-proxy]
+    labels:
+      smithers.managed: "true"
+      traefik.enable: "true"
+      traefik.docker.network: smithers-${ENVIRONMENT}-games
+      traefik.udp.routers.factorio.entrypoints: factorio
+      traefik.udp.routers.factorio.service: factorio
+      traefik.udp.services.factorio.loadbalancer.server.port: "34197"
+    logging: &logs
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  7dtd:
+    image: ${SEVENDAYS_IMAGE}
+    profiles: [7dtd]
+    restart: unless-stopped
+    stop_grace_period: 120s
+    environment:
+      START_MODE: "1"
+      VERSION: "${SEVENDAYS_VERSION}"
+      PUID: "${SEVENDAYS_UID}"
+      PGID: "${SEVENDAYS_GID}"
+      TimeZone: Europe/Berlin
+      TEST_ALERT: "NO"
+      BACKUP: "YES"
+      MONITOR: "YES"
+    volumes:
+      - ./data/${ENVIRONMENT}/7dtd/serverfiles:/home/sdtdserver/serverfiles/
+      - ./data/${ENVIRONMENT}/7dtd/saves:/home/sdtdserver/.local/share/7DaysToDie/
+      - ./data/${ENVIRONMENT}/7dtd/lgsm-config:/home/sdtdserver/lgsm/config-lgsm/sdtdserver
+      - ./data/${ENVIRONMENT}/7dtd/log:/home/sdtdserver/log/
+      - ./data/${ENVIRONMENT}/7dtd/backups:/home/sdtdserver/lgsm/backup/
+    ports:
+      - "${HOST_BIND}:${SEVENDAYS_PORT}:26900/tcp"
+      - "${HOST_BIND}:${SEVENDAYS_PORT}:26900/udp"
+      - "${HOST_BIND}:${SEVENDAYS_PORT_1}:26901/udp"
+      - "${HOST_BIND}:${SEVENDAYS_PORT_2}:26902/udp"
+    networks: [7dtd-private]
+    labels:
+      smithers.managed: "true"
+    logging: *logs
+
+networks:
+  games-proxy:
+    name: smithers-${ENVIRONMENT}-games
+  7dtd-private:
