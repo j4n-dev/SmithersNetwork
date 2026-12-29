@@ -1,0 +1,30 @@
+---
+# Kopiere diese Datei nach vars.local.yml; echte Angaben nie committen.
+admin_user: admin
+infra_user: infra
+runner_user: smithers-runner
+admin_pubkey_path: ~/.ssh/id_ed25519.pub
+# False: sudo benötigt lokales Passwort (per passwd im Bootstrap setzen).
+# True: SSH-Key-Zugriff impliziert volle sudo-Rechte; bewusst entscheiden.
+admin_passwordless_sudo: false
+
+deployment_root: /home/infra/SmithersNetwork
+# Nur für einen frischen Server, ausdrücklich lokal bestätigen.
+confirm_fresh_host: false
+confirm_new_admin_login: false
+# Docker umgeht UFW für veröffentlichte Ports. Vor Docker-Installation
+# muss eine unabhängig geprüfte Provider-/Host-Firewall existieren.
+confirm_container_firewall: false
+# UFW erlaubt SSH über diesen Port; SSH-Portwechsel nicht Teil des Entwurfs.
+ssh_port: 22
+# Optional: reale Dienste nach Bedarf freischalten. Standard: nur SSH.
+public_service_ports: []
+# Beispiele (erst zur Inbetriebnahme aktivieren, auch Provider-Firewall):
+# public_service_ports:
+#   - { port: '80', proto: tcp }
+#   - { port: '443', proto: tcp }
+#   - { port: '25567', proto: tcp } # ATM10
+#   - { port: '25569', proto: tcp } # GTNH
+#   - { port: '34197', proto: udp } # Factorio
+#   - { port: '26900', proto: tcp } # 7 Days to Die
+#   - { port: '26900:26902', proto: udp }

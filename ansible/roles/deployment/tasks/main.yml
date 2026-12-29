@@ -1,0 +1,23 @@
+---
+- name: Projektordner und Modul-Wurzelpfade anlegen
+  ansible.builtin.file:
+    path: "{{ deployment_root }}{{ item }}"
+    state: directory
+    owner: "{{ infra_user }}"
+    group: "{{ infra_user }}"
+    mode: '0750'
+  loop:
+    - ''
+    - /infra
+    - /infra/games
+    - /infra/minecraft
+    - /infra/services
+    - /infra/smithers-panel
+    - /infra/traefik
+
+# Wichtig: echte Dienstordner kommen erst beim Restore.
+# Kein rekursives chown: numerische UID/GID aus den Archiven und Image-Anforderungen
+# vor der Datenwiederherstellung prüfen; das Panel benötigt spezifische Mounts.
+- name: Auf die getrennte Datenwiederherstellung hinweisen
+  ansible.builtin.debug:
+    msg: "Projektordner vorbereitet. Compose, lokale Env-Dateien, Container-UID/GID, Datenrechte und Restore separat durchführen."

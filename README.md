@@ -69,6 +69,10 @@ Linux:
 
 Jede Umgebung hat eine eigene Root-Env-Datei und modulbezogene Env-Dateien. Die Initialisierung kopiert nur fehlende Dateien aus den bereitgestellten Vorlagen. PROD-Platzhalter wie panel.example.com müssen vor dem Aktivieren der jeweiligen Route ersetzt werden.
 
+## Host-Neuaufbau mit Ansible
+
+[Ansible-Entwurf](ansible/README.md): Benutzer, SSH, Firewall und Docker als reproduzierbarer Bauplan. Nicht automatisch ausführen; noch kein produktiver Deployment-Test.
+
 ## Betrieb und Dokumentation
 
 - [Betriebsanleitung](infra/README.md): Profile, Ports, Konfiguration, Datenpfade und Restore.

@@ -1,0 +1,93 @@
+---
+# Phase 1: über den initialen, verifizierten Root-SSH-Zugang.
+# Kein SSH-Hardening und kein Docker, solange der Admin-Login ungeprüft ist.
+- name: Erstzugang und Benutzer vorbereiten
+  hosts: smithers
+  become: true
+  gather_facts: true
+  serial: 1
+  any_errors_fatal: true
+  vars_files:
+    - [vars.local.yml, vars.example.yml]
+  pre_tasks:
+    - name: Frischen Host und unterstütztes System bestätigen
+      ansible.builtin.assert:
+        that:
+          - confirm_fresh_host | bool
+          - ansible_user == 'root'
+          - ansible_distribution == 'Ubuntu'
+          - ansible_distribution_version in ['22.04', '24.04']
+          - admin_user is match('^[a-z_][a-z0-9_-]*$')
+          - admin_user not in ['root', infra_user, runner_user]
+          - infra_user == 'infra'
+          - runner_user != infra_user
+          - ansible_host != '192.0.2.10'
+          - ssh_port | int == 22
+        fail_msg: "Nur auf bewusst bestätigtem frischem Ubuntu 22.04/24.04 mit Root-Zugang."
+    - name: Public Key auf dem Ansible-Controller lesen
+      ansible.builtin.set_fact:
+        admin_public_key: "{{ lookup('ansible.builtin.file', admin_pubkey_path | expanduser) | trim }}"
+      no_log: true
+    - name: Public Key validieren
+      ansible.builtin.assert:
+        that:
+          - admin_public_key is match('^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/=]+( .*)?$')
+          - "'PRIVATE KEY' not in admin_public_key"
+        fail_msg: "Nur eine gültige öffentliche SSH-Schlüsselzeile übergeben."
+      no_log: true
+  tasks:
+    - name: Basiswerkzeuge installieren
+      ansible.builtin.apt:
+        name: [sudo, openssh-server, ca-certificates, python3]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Persönlichen Admin-Account erstellen
+      ansible.builtin.user:
+        name: "{{ admin_user }}"
+        shell: /bin/bash
+        create_home: true
+        groups: sudo
+        append: true
+
+    - name: Eigenen Public Key hinterlegen (vorhandene Schlüssel nicht entfernen)
+      ansible.posix.authorized_key:
+        user: "{{ admin_user }}"
+        key: "{{ admin_public_key }}"
+        state: present
+        exclusive: false
+      no_log: true
+
+    - name: Sudo-Zugang ausdrücklich konfigurieren und validieren
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/90-smithers-admin"
+        content: "{{ admin_user }} ALL=(ALL:ALL) {{ 'NOPASSWD:' if (admin_passwordless_sudo | bool) else 'PASSWD:' }} ALL\n"
+        owner: root
+        group: root
+        mode: '0440'
+        validate: /usr/sbin/visudo -cf %s
+
+    - name: Nicht-interaktiven Deployment-Account erstellen
+      ansible.builtin.user:
+        name: "{{ infra_user }}"
+        home: /home/infra
+        create_home: true
+        shell: /usr/sbin/nologin
+        password_lock: true
+
+    - name: Separaten, noch nicht registrierten Runner-Account anlegen
+      ansible.builtin.user:
+        name: "{{ runner_user }}"
+        system: true
+        home: /var/lib/smithers-runner
+        create_home: true
+        shell: /usr/sbin/nologin
+        password_lock: true
+
+    - name: Nächsten manuellen Schritt anzeigen
+      ansible.builtin.debug:
+        msg:
+          - "Falls Passwort-sudo: Im bestehenden Root-Login passwd {{ admin_user }} ausführen."
+          - "Eine NEUE SSH-Sitzung als {{ admin_user }} mit Public Key öffnen, sudo -v und sudo whoami testen."
+          - "Root-Sitzung offen lassen. Erst danach harden.yml über den Admin-User ausführen."

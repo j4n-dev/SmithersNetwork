@@ -1,0 +1,10 @@
+---
+all:
+  children:
+    smithers:
+      hosts:
+        game_host:
+          ansible_host: 192.0.2.10  # Dokumentations-IP; lokal ersetzen.
+          ansible_user: admin      # Nach bootstrap; lokal z. B. jan.
+          ansible_port: 22
+          ansible_python_interpreter: /usr/bin/python3

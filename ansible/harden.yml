@@ -1,0 +1,44 @@
+---
+# Phase 2: ausschließlich aus neuem, getesteten Admin-Zugang.
+# Einrichtung, kein Deployment, kein Daten-Restore, keine Containerstarts.
+- name: Host härten und Docker vorbereiten
+  hosts: smithers
+  become: true
+  gather_facts: true
+  serial: 1
+  any_errors_fatal: true
+  vars_files:
+    - [vars.local.yml, vars.example.yml]
+  pre_tasks:
+    - name: Geprüften Zugang und frischen Host voraussetzen
+      ansible.builtin.assert:
+        that:
+          - confirm_fresh_host | bool
+          - confirm_new_admin_login | bool
+          - confirm_container_firewall | bool
+          - ansible_user == admin_user
+          - ansible_user != 'root'
+          - ansible_host != '192.0.2.10'
+          - ssh_port | int == 22
+          - ansible_distribution == 'Ubuntu'
+          - ansible_distribution_version in ['22.04', '24.04']
+          - admin_user is match('^[a-z_][a-z0-9_-]*$')
+          - infra_user == 'infra'
+          - admin_user not in [infra_user, runner_user]
+          - deployment_root == '/home/infra/SmithersNetwork'
+        fail_msg: "Erst Admin-Key, sudo und externe Docker-Portfilterung testen und bestätigen."
+    - name: Sudo wirklich testen
+      ansible.builtin.command: id -u
+      register: become_check
+      changed_when: false
+      failed_when: become_check.stdout != '0'
+  roles:
+    - base
+    - firewall
+    - ssh_hardening
+    - docker_engine
+    - deployment
+  post_tasks:
+    - name: Keine produktiven Daten verändert oder Container gestartet
+      ansible.builtin.debug:
+        msg: "Host-Basis eingerichtet. Vor Compose-Start DNS, Firewall, Secrets, Restore und Rechte prüfen."

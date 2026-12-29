@@ -40,3 +40,9 @@ _archive/
 /Service-Katalog.md
 /Migrationsplan.md
 /infra/VALIDATION.md
+
+# Local Ansible inventory, configuration and vaulted data
+/ansible/*.local.yml
+/ansible/*.local.yaml
+/ansible/.vault-pass
+/ansible/.ansible/
