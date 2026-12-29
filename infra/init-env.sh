@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 env_name="${1:-dev}"
-case "$env_name" in dev|test|prod) ;; *) echo "Use dev, test or prod"; exit 2 ;; esac
+case "$env_name" in dev|prod) ;; *) echo "Use dev or prod"; exit 2 ;; esac
 umask 077
-for module in . traefik games minecraft services smithers-panel; do
+for module in . traefik games minecraft services smithers-panel backup; do
   example="$module/.env.$env_name.example"
   target="$module/.env.$env_name"
   if [[ -e "$target" ]]; then

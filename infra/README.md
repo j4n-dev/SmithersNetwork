@@ -4,7 +4,7 @@ Arbeitsverzeichnis: der Ordner infra im Checkout. Docker Compose mit include-Unt
 
 ## Nach einem frischen Git-Clone
 
-Windows: `.\Initialize-Env.ps1 -Environment dev`. Linux: `bash ./init-env.sh prod` (oder test/dev). Die Skripte kopieren nur fehlende Env-Dateien und generieren für DEV/TEST lokale Zufallswerte. Keine vorhandene Datei wird überschrieben. Die echten Hosts und Secrets gehören in die lokal ignorierten Dateien, nicht in die .example-Vorlagen. In PROD werden die Webrouten erst nach DNS-, TLS- und Authentifizierungs-Konfiguration aktiviert.
+Windows: `.\Initialize-Env.ps1 -Environment dev`. Linux: `bash ./init-env.sh prod` (oder dev). Die Skripte kopieren nur fehlende Env-Dateien und generieren für DEV lokale Zufallswerte. Keine vorhandene Datei wird überschrieben. Die echten Hosts und Secrets gehören in die lokal ignorierten Dateien, nicht in die .example-Vorlagen. In PROD werden die Webrouten erst nach DNS-, TLS- und Authentifizierungs-Konfiguration aktiviert.
 
 ## Befehle
 
@@ -19,22 +19,21 @@ docker compose --env-file .env.dev stop gtnh
 docker compose --env-file .env.dev --profile "*" ps -a
 ```
 
-Entsprechend .env.test oder .env.prod verwenden (auf dem jeweiligen Host). Keine anderen COMPOSE_PROJECT_NAME oder ENVIRONMENT Shell-Variablen setzen, da diese Root-Env-Dateien übersteuern können. Test und Prod sollen nie denselben Namen oder dieselben Bind-Pfade haben. **Kein `down -v`** bei persistierten Daten. Compose-Profile behalten Definitionen im selben Projekt, starten optionale Spiele aber nicht automatisch.
+Entsprechend .env.dev oder .env.prod verwenden (auf dem jeweiligen Host). Keine anderen COMPOSE_PROJECT_NAME oder ENVIRONMENT Shell-Variablen setzen, da diese Root-Env-Dateien übersteuern können. DEV und PROD sollen nie denselben Namen oder dieselben Bind-Pfade haben. **Kein `down -v`** bei persistierten Daten. Compose-Profile behalten Definitionen im selben Projekt, starten optionale Spiele aber nicht automatisch.
 
-Basis: app-proxy, traefik-socket-proxy, beszel, obsidian-livesync, Panel (DB/Socket/Backend/Frontend). Optional: factorio, 7dtd, gtnh, atm10 sowie beszel-agent (inkl. Metrik-Socket-Proxy). Der Runner ist nur reserviert, nicht als aktiver Service definiert.
+Basis: app-proxy, traefik-socket-proxy, beszel, obsidian-livesync, Panel (DB/Socket/Backend/Frontend). Optional: factorio, 7dtd, gtnh, atm10 sowie beszel-agent (inkl. Metrik-Socket-Proxy), backup (Backrest) und backup-cli. Der Runner ist nur reserviert, nicht als aktiver Service definiert.
 
 ## Umgebungen und Ports
 
-| | DEV (lokal) | TEST (isoliert, loopback) | PROD |
-|---|---:|---:|---:|
-| HTTP / HTTPS | 8080 / 8443 | 18080 / 18443 | 80 / 443 |
-| GTNH | 25569 | 35569 | 25569 |
-| ATM10 | 25567 | 35567 | 25567 |
-| Factorio UDP | 34197 | 44197 | 34197 |
-| 7DTD TCP / UDP | 26900 / 26900–26902 | 36900 / 36900–36902 | 26900 / 26900–26902 |
-| Beszel Hub lokaler Port | 8090 | 18090 | 28090 |
-
-DEV-Webhosts: https://panel.dev.localhost:8443, https://obsidian.dev.localhost:8443, https://monitor.dev.localhost:8443. Traefik liefert zu DEV/TEST standardmäßig ein nicht öffentlich vertrauenswürdiges Zertifikat; später gegebenenfalls ein vertrauenswürdiges Local-CA-Zertifikat einrichten. TEST nur über einen autorisierten Zugang/Tunnel erreichbar (keine öffentlichen Testports).
+| | DEV (lokal) | PROD |
+|---|---:|---:|
+| HTTP / HTTPS | 8080 / 8443 | 80 / 443 |
+| GTNH | 25569 | 25569 |
+| ATM10 | 25567 | 25567 |
+| Factorio UDP | 34197 | 34197 |
+| 7DTD TCP / UDP | 26900 / 26900–26902 | 26900 / 26900–26902 |
+| Beszel Hub lokaler Port | 8090 | 28090 |
+DEV-Webhosts: https://panel.dev.localhost:8443, https://obsidian.dev.localhost:8443, https://monitor.dev.localhost:8443. Traefik liefert zu DEV standardmäßig ein nicht öffentlich vertrauenswürdiges Zertifikat; später gegebenenfalls ein vertrauenswürdiges Local-CA-Zertifikat einrichten.
 
 ## Vor dem ersten Start
 
@@ -58,19 +57,19 @@ DEV-Webhosts: https://panel.dev.localhost:8443, https://obsidian.dev.localhost:8
 | Obsidian | services/data/prod/obsidian/{data,config} |
 | MariaDB | benanntes, projektspezifisches mariadb-data-Volume; logischer Dump/Restore empfohlen |
 
-Für DEV oder TEST jeweils prod durch dev bzw. test ersetzen. Die tatsächlich vorhandenen Quellen, Dateirechte und UID/GID vor der Wiederherstellung überprüfen. Linux-TAR-Archive unter Linux entpacken; Quellarchive getrennt erhalten und Prüfsummen abgleichen. Daten erst nach vollständiger Sicherung und Restore-Test löschen. Container während konsistenter Datensicherungen je nach Anwendung anhalten. Nicht direkt auf Produktivdaten testen.
+Für DEV jeweils prod durch dev ersetzen. Die tatsächlich vorhandenen Quellen, Dateirechte und UID/GID vor der Wiederherstellung überprüfen. Linux-TAR-Archive unter Linux entpacken; Quellarchive getrennt erhalten und Prüfsummen abgleichen. Daten erst nach vollständiger Sicherung und Restore-Test löschen. Container während konsistenter Datensicherungen je nach Anwendung anhalten. Nicht direkt auf Produktivdaten testen.
 
 Die Panel-Mounts behalten innerhalb des Backend-Containers die bestehenden absoluten Minecraft-Pfade (für die Service-Datenbank). Generierte Container-Namen müssen im Panel neu entdeckt/freigegeben werden. Backup/Restore im Panel ist noch nicht end-to-end für alle Spielstände geprüft.
 
 ## Validierung
 
-Nach dem Initialisieren aller drei Umgebungen unter Windows:
+Nach dem Initialisieren beider Umgebungen unter Windows:
 
     .\Validate-Compose.ps1
 
 Unter Linux:
 
-    for env in dev test prod; do
+    for env in dev prod; do
       bash ./init-env.sh "$env"
       docker compose --env-file ".env.$env" --profile "*" config --quiet || break
     done

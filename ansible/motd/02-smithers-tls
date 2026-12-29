@@ -1,0 +1,29 @@
+#!/bin/bash
+printf '\033[1;36m  TLS CERTIFICATES\033[0m\n'
+file=/home/infra/SmithersNetwork/infra/data/prod/traefik/acme.json
+if [ ! -r "$file" ]; then
+  printf '  Not available yet\n\n'
+  exit 0
+fi
+timeout 3 python3 - "$file" <<'PY'
+import json, base64, datetime, subprocess, ssl, sys
+try:
+    data = json.load(open(sys.argv[1]))
+    seen = 0
+    for resolver in data.values():
+        for cert in resolver.get('Certificates', []):
+            if seen >= 8:
+                break
+            result = subprocess.run(['openssl', 'x509', '-noout', '-enddate'], input=base64.b64decode(cert['certificate']), capture_output=True, timeout=1, check=True)
+            expiry = ssl.cert_time_to_seconds(result.stdout.decode().strip().split('=', 1)[1])
+            days = int((expiry - datetime.datetime.now(datetime.timezone.utc).timestamp()) // 86400)
+            color = '\033[31m' if days < 7 else '\033[33m' if days < 21 else '\033[32m'
+            host = cert['domain']['main']
+            print(f'  {host}: {color}{days} days\033[0m')
+            seen += 1
+    if not seen:
+        print('  No certificates issued yet')
+except Exception:
+    print('  Certificate status unavailable')
+PY
+printf '\n'

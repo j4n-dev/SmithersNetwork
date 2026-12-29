@@ -12,11 +12,11 @@ Modulare Infrastruktur für private Gameserver und kleine Webdienste mit Docker 
 | [services](infra/services/) | Obsidian LiveSync / CouchDB |
 | [smithers-panel](infra/smithers-panel/) | Verwaltungsoberfläche, Backend, MariaDB; eigene Dockerfiles |
 | [runner](infra/runner/) | Reservierter Platz für einen optionalen CI-Runner, nicht aktiv |
+| [backup](infra/backup/) | Restic und Backrest (optional); produktive Backup-Jobs nach Restore |
 
     infra/
       docker-compose.yml            # zentraler Compose-Einstieg
       .env.dev.example
-      .env.test.example
       .env.prod.example
       traefik/                     # zusätzliche Proxy-Konfiguration
       games/
@@ -64,7 +64,6 @@ Linux:
 ## Umgebungen
 
 - **DEV:** lokaler Rechner, Loopback-Ports, frische Testdaten.
-- **TEST:** bei Bedarf auf einem separaten oder entsprechend isolierten Docker-Host, eigene Ports und Daten.
 - **PROD:** produktiver Linux-Host; echte Domains, DNS, Zugangsdaten und Daten werden lokal konfiguriert.
 
 Jede Umgebung hat eine eigene Root-Env-Datei und modulbezogene Env-Dateien. Die Initialisierung kopiert nur fehlende Dateien aus den bereitgestellten Vorlagen. PROD-Platzhalter wie panel.example.com müssen vor dem Aktivieren der jeweiligen Route ersetzt werden.

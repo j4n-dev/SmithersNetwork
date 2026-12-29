@@ -1,0 +1,25 @@
+#!/bin/bash
+cache=/var/lib/update-notifier/updates-available
+printf '\033[1;36m  MAINTENANCE\033[0m\n'
+
+if [ -r "$cache" ]; then
+  updates=$(awk '/^[0-9]+ updates? can be applied immediately/ {print $1; exit}' "$cache")
+  security=$(awk '/^[0-9]+ of these updates are .*security/ {print $1; exit}' "$cache")
+
+  if [ "$updates" = 0 ]; then
+    printf '  Pending updates:  \033[32m0 - up to date\033[0m\n'
+    security=0
+  elif [ -n "$updates" ]; then
+    printf '  Pending updates:  \033[33m%s\033[0m\n' "$updates"
+  else
+    printf '  Pending updates:  Unknown\n'
+  fi
+  printf '  Security updates: %s\n' "${security:-Not reported}"
+
+  if [ -n "$(find "$cache" -mtime +6 -print -quit)" ]; then
+    printf '  \033[33mUpdate cache is older than 7 days.\033[0m\n'
+  fi
+else
+  printf '  Update cache:     Not available yet\n'
+fi
+printf '\n'

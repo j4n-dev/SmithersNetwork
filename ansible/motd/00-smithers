@@ -1,0 +1,82 @@
+#!/bin/bash
+
+cyan=$'\e[1;36m'; green=$'\e[32m'
+yellow=$'\e[33m'; red=$'\e[31m'; reset=$'\e[0m'
+
+printf '\n%s' "$cyan"
+cat <<'BANNER'
+  +========================================+
+    S M I T H E R S   N E T W O R K
+    Infrastructure. Gaming. Mild chaos.
+  +========================================+
+BANNER
+printf '%s\n' "$reset"
+messages=(
+  'Excellent. The containers are behaving.'
+  'Welcome back, sir. The server is still alive.'
+  'Uptime is temporary. Backups are forever.'
+  'It worked in DEV. What could possibly go wrong?'
+  'No, Jan. Kubernetes is not the answer.'
+  'The factory must grow. The logs must rotate.'
+  'Remember: RAM is finite. Modpacks are not.'
+  'GregTech was a perfectly reasonable life choice.'
+  'Docker: because apparently one Linux is not enough.'
+)
+printf '  %s\n\n' "${messages[RANDOM % ${#messages[@]}]}"
+printf '  Host: %s | Uptime: %s\n\n' "$(hostname)" "$(uptime -p | sed 's/^up //')"
+
+bar() {
+  local label="$1" pct="$2" detail="$3" color="$green" n i
+  [[ "$pct" =~ ^[0-9]+$ ]] || pct=0
+  (( pct > 100 )) && pct=100
+  (( pct >= 70 )) && color="$yellow"
+  (( pct >= 90 )) && color="$red"
+  n=$((pct * 20 / 100))
+  printf '  %-12s %s[' "$label" "$color"
+  for ((i=0;i<20;i++)); do
+    if (( i < n )); then printf '#'; else printf '.'; fi
+  done
+  printf '] %3s%%%s  %s\n' "$pct" "$reset" "$detail"
+}
+
+printf '%s  RESOURCES%s\n' "$cyan" "$reset"
+load=$(cut -d' ' -f1-3 /proc/loadavg)
+cores=$(nproc)
+load_pct=$(awk -v c="$cores" '{printf "%d",100*$1/c}' /proc/loadavg)
+mem_pct=$(awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {if(t) printf "%d",100*(t-a)/t}' /proc/meminfo)
+disk_pct=$(df -P / | awk 'NR==2 {gsub(/%/,"",$5); print $5}')
+bar "Load/cores" "$load_pct" "$load ($cores CPUs)"
+bar "RAM" "$mem_pct" "$(free -h | awk '/^Mem:/ {print $3 " / " $2}')"
+bar "Disk /" "$disk_pct" "$(df -h / | awk 'NR==2 {print $3 " / " $2}')"
+
+printf '\n%s  NETWORK%s\n' "$cyan" "$reset"
+iface=$(ip -4 route show default | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1);exit}}')
+if [ -n "$iface" ]; then
+  printf '  IPv4: %s\n' "$(ip -4 -o addr show dev "$iface" scope global | awk '{print $4}')"
+  printf '  IPv6: %s\n' "$(ip -6 -o addr show dev "$iface" scope global | awk '{print $4}')"
+fi
+
+printf '\n%s  SERVICES%s\n' "$cyan" "$reset"
+printf '  Docker:         %s\n' "$(systemctl is-active docker)"
+printf '  Security timer: %s\n' "$(systemctl is-active apt-daily-upgrade.timer)"
+if containers=$(timeout 2 docker ps -a --filter label=com.docker.compose.project=smithers-prod --format '{{.Names}}|{{.Status}}' 2>/dev/null); then
+  if [ -z "$containers" ]; then
+    printf '  %sNo containers deployed yet.%s\n' "$yellow" "$reset"
+  else
+    while IFS='|' read -r name status; do
+      color="$red"
+      case "$status" in
+        *unhealthy*) color="$red";;
+        *"health: starting"*) color="$yellow";;
+        Up*) color="$green";;
+      esac
+      printf '  %s%-28s %s%s\n' "$color" "$name" "$status" "$reset"
+    done <<< "$containers"
+  fi
+else
+  printf '  Container status unavailable\n'
+fi
+if [ -f /var/run/reboot-required ]; then
+  printf '%s  Reboot required. Do not ignore forever.%s\n' "$yellow" "$reset"
+fi
+printf '\n'

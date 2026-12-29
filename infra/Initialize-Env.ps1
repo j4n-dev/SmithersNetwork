@@ -1,7 +1,7 @@
-param([ValidateSet('dev','test','prod')][string]$Environment='dev')
+param([ValidateSet('dev','prod')][string]$Environment='dev')
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath $PSScriptRoot).Path
-$modules=@('.', 'traefik', 'games', 'minecraft', 'services', 'smithers-panel')
+$modules=@('.', 'traefik', 'games', 'minecraft', 'services', 'smithers-panel', 'backup')
 foreach($module in $modules) {
     $dir=Join-Path $root $module
     $example=Join-Path $dir ".env.$Environment.example"

@@ -1,0 +1,71 @@
+# Admin-only backup module. No jobs or retention policies enabled by Compose.
+# Backrest bundles Restic; the separate CLI is only for explicit admin commands.
+services:
+  backrest:
+    image: ${BACKREST_IMAGE}
+    profiles: [backup]
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Berlin
+      BACKREST_PORT: "0.0.0.0:9898"
+      BACKREST_CONFIG: /config/config.json
+      BACKREST_DATA: /data
+      XDG_CACHE_HOME: /cache
+    ports:
+      - "127.0.0.1:${BACKREST_LOCAL_PORT}:9898"
+    volumes:
+      - ./data/${ENVIRONMENT}/backrest/config:/config
+      - ./data/${ENVIRONMENT}/backrest/state:/data
+      - ./data/${ENVIRONMENT}/backrest/cache:/cache
+      - ${BACKUP_REPOSITORY_ROOT}:/repos
+      - ./data/${ENVIRONMENT}/private-staging:/sources/private:ro
+      - ./data/${ENVIRONMENT}/restore-staging:/restore
+      - type: bind
+        source: ../minecraft/data/${ENVIRONMENT}/gtnh/data
+        target: /home/minecraft/SmithersNetwork/data/gtnh/data
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../minecraft/data/${ENVIRONMENT}/atm10/data
+        target: /home/minecraft/SmithersNetwork/data/atm10/data
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../games/data/${ENVIRONMENT}/factorio
+        target: /sources/factorio
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../games/data/${ENVIRONMENT}/7dtd
+        target: /sources/7dtd
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [backup-admin]
+    labels:
+      traefik.enable: "false"
+    security_opt: [no-new-privileges:true]
+    logging: &logs
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  restic-cli:
+    image: ${RESTIC_IMAGE}
+    profiles: [backup-cli]
+    restart: "no"
+    hostname: smithers-${ENVIRONMENT}-backup
+    command: ["version"]
+    network_mode: none
+    volumes:
+      - ${BACKUP_REPOSITORY_ROOT}:/repos
+      - ./data/${ENVIRONMENT}/private-staging:/sources/private:ro
+      - ./data/${ENVIRONMENT}/restore-staging:/restore
+      - ./data/${ENVIRONMENT}/secrets:/run/secrets/restic:ro
+      - ./data/${ENVIRONMENT}/restic-cache:/root/.cache/restic
+    security_opt: [no-new-privileges:true]
+    labels:
+      traefik.enable: "false"
+    logging: *logs
+
+networks:
+  backup-admin:
+    # Not connected to Traefik or the panel. Add dedicated hook network only after testing.

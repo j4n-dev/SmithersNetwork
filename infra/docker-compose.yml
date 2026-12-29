@@ -1,4 +1,4 @@
-name: smithers-${ENVIRONMENT:?Use --env-file .env.dev, .env.test or .env.prod}
+name: smithers-${ENVIRONMENT:?Use --env-file .env.dev or .env.prod}
 
 include:
   - path: ./games/docker-compose.yml
@@ -7,6 +7,8 @@ include:
     env_file: ./minecraft/.env.${ENVIRONMENT}
   - path: ./services/docker-compose.yml
     env_file: ./services/.env.${ENVIRONMENT}
+  - path: ./backup/docker-compose.yml
+    env_file: ./backup/.env.${ENVIRONMENT}
   - path: ./smithers-panel/docker-compose.yml
     env_file: ./smithers-panel/.env.${ENVIRONMENT}
 

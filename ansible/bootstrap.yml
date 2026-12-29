@@ -16,14 +16,14 @@
           - confirm_fresh_host | bool
           - ansible_user == 'root'
           - ansible_distribution == 'Ubuntu'
-          - ansible_distribution_version in ['22.04', '24.04']
+          - ansible_distribution_version in ['22.04', '24.04', '26.04']
           - admin_user is match('^[a-z_][a-z0-9_-]*$')
           - admin_user not in ['root', infra_user, runner_user]
           - infra_user == 'infra'
           - runner_user != infra_user
           - ansible_host != '192.0.2.10'
           - ssh_port | int == 22
-        fail_msg: "Nur auf bewusst bestätigtem frischem Ubuntu 22.04/24.04 mit Root-Zugang."
+        fail_msg: "Nur auf bewusst bestätigtem frischem Ubuntu 22.04/24.04/26.04 mit Root-Zugang."
     - name: Public Key auf dem Ansible-Controller lesen
       ansible.builtin.set_fact:
         admin_public_key: "{{ lookup('ansible.builtin.file', admin_pubkey_path | expanduser) | trim }}"
