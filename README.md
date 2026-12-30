@@ -1,24 +1,24 @@
 # SmithersNetwork
 
-Modulare Infrastruktur für private Gameserver und kleine Webdienste mit Docker Compose. Ein zentraler Einstiegspunkt übernimmt die Orchestrierung; einzelne Dienste bleiben unabhängig konfigurierbar und optional startbar.
+Modular infrastructure for private game servers and small web services using Docker Compose. A central entry point orchestrates the stack while individual services remain independently configurable and can be started on demand.
 
-## Architektur
+## Architecture
 
-| Modul | Aufgaben |
+| Module | Responsibilities |
 | --- | --- |
-| [infra](infra/docker-compose.yml) | Traefik (Reverse Proxy), Beszel (Monitoring), interne Docker-API-Proxies |
-| [games](infra/games/) | Factorio und 7 Days to Die |
-| [minecraft](infra/minecraft/) | GregTech: New Horizons (GTNH) und All the Mods 10 (ATM10) |
+| [infra](infra/docker-compose.yml) | Traefik (reverse proxy), Beszel (monitoring), internal Docker API proxies |
+| [games](infra/games/) | Factorio and 7 Days to Die |
+| [minecraft](infra/minecraft/) | GregTech: New Horizons (GTNH) and All the Mods 10 (ATM10) |
 | [services](infra/services/) | Obsidian LiveSync / CouchDB |
-| [smithers-panel](infra/smithers-panel/) | Verwaltungsoberfläche, Backend, MariaDB; eigene Dockerfiles |
-| [runner](infra/runner/) | Reservierter Platz für einen optionalen CI-Runner, nicht aktiv |
-| [backup](infra/backup/) | Restic und Backrest (optional); produktive Backup-Jobs nach Restore |
+| [smithers-panel](infra/smithers-panel/) | Management interface, backend, MariaDB; dedicated Dockerfiles |
+| [runner](infra/runner/) | Reserved for an optional CI runner; inactive |
+| [backup](infra/backup/) | Restic and Backrest (optional); production backup jobs after restoration |
 
     infra/
-      docker-compose.yml            # zentraler Compose-Einstieg
+      docker-compose.yml            # Central Compose entry point
       .env.dev.example
       .env.prod.example
-      traefik/                     # zusätzliche Proxy-Konfiguration
+      traefik/                     # Additional proxy configuration
       games/
         docker-compose.yml
         .env.*.example
@@ -35,15 +35,16 @@ Modulare Infrastruktur für private Gameserver und kleine Webdienste mit Docker 
         frontend/
         tests/
       runner/
-      data/                        # lokal, nie in Git
+      backup/
+      data/                        # Local only, never committed
 
-Compose-Includes, getrennte Projekt- und Netzwerknamen und umgebungsspezifische Datenpfade bilden eine gemeinsame Struktur. Gameserver starten nur auf Anforderung über ein Profil.
+Compose includes, separate project and network names, and environment-specific data paths form a shared structure. Game servers start only on demand through profiles.
 
-## Schnellstart (DEV)
+## Quick start (DEV)
 
-Voraussetzungen: Docker Engine oder Docker Desktop im Linux-Container-Modus, Docker Compose mit include-Unterstützung, Git, PowerShell 7 unter Windows bzw. Bash und OpenSSL unter Linux.
+Prerequisites: Docker Engine or Docker Desktop in Linux container mode, Docker Compose with include support, Git, PowerShell 7 on Windows, or Bash and OpenSSL on Linux.
 
-Nach dem Clonen im Projektordner:
+After cloning the repository, run from the project directory:
 
 Windows (PowerShell):
 
@@ -59,34 +60,39 @@ Linux:
     docker compose --env-file .env.dev --profile "*" config --quiet
     docker compose --env-file .env.dev up -d
 
-Öffne lokal https://panel.dev.localhost:8443, https://obsidian.dev.localhost:8443 oder https://monitor.dev.localhost:8443. DEV nutzt ein selbstsigniertes Zertifikat. Discord OAuth und Beszel-Agent benötigen eine separate Einrichtung; die Basis läuft ohne Gameserver.
+Open https://panel.dev.localhost:8443, https://obsidian.dev.localhost:8443, or https://monitor.dev.localhost:8443 locally. DEV uses a self-signed certificate. Discord OAuth and the Beszel agent require additional configuration; the base stack runs without game servers.
 
-## Umgebungen
+## Environments
 
-- **DEV:** lokaler Rechner, Loopback-Ports, frische Testdaten.
-- **PROD:** produktiver Linux-Host; echte Domains, DNS, Zugangsdaten und Daten werden lokal konfiguriert.
+- **DEV:** local workstation, loopback ports, fresh test data.
+- **PROD:** production Linux host; real domains, DNS, credentials, and data are configured locally.
 
-Jede Umgebung hat eine eigene Root-Env-Datei und modulbezogene Env-Dateien. Die Initialisierung kopiert nur fehlende Dateien aus den bereitgestellten Vorlagen. PROD-Platzhalter wie panel.example.com müssen vor dem Aktivieren der jeweiligen Route ersetzt werden.
+Each environment has its own root environment file and module-specific environment files. Initialization copies only missing files from the provided templates. Replace production placeholders such as panel.example.com before enabling the corresponding route.
 
-## Host-Neuaufbau mit Ansible
+## Host provisioning with Ansible
 
-[Ansible-Entwurf](ansible/README.md): Benutzer, SSH, Firewall und Docker als reproduzierbarer Bauplan. Nicht automatisch ausführen; noch kein produktiver Deployment-Test.
+[Ansible host provisioning](ansible/README.md): reproducible user, SSH, firewall, and Docker setup. Run the playbooks deliberately and follow the documented verification gates. The production Compose deployment remains a separate step.
 
-## Betrieb und Dokumentation
+## Operations and documentation
 
-- [Betriebsanleitung](infra/README.md): Profile, Ports, Konfiguration, Datenpfade und Restore.
-- [Sicherheits- und Deployment-Checkliste](SECURITY.md): Voraussetzungen vor einem öffentlichen Produktivbetrieb.
-- Modul-READMEs für [Traefik](infra/traefik/README.md), [Games](infra/games/README.md), [Minecraft](infra/minecraft/README.md) und [Runner](infra/runner/README.md).
+- [Operations guide](infra/README.md): profiles, ports, configuration, data paths, and restoration.
+- [Security and deployment checklist](SECURITY.md): requirements before public production operation.
+- Module READMEs for [Traefik](infra/traefik/README.md), [Games](infra/games/README.md), [Minecraft](infra/minecraft/README.md), [Runner](infra/runner/README.md), and [Backup](infra/backup/README.md).
+- [Smithers MOTD](ansible/motd/README.md): optional SSH login dashboard.
 
-Beispiel: einen optionalen Gameserver starten und später stoppen:
+Example: start an optional game server and stop it later:
 
     docker compose --env-file .env.dev up -d gtnh
     docker compose --env-file .env.dev stop gtnh
 
-Nicht alle großen Gameserver gleichzeitig starten, solange Ressourcen und Versionen nicht geprüft sind.
+Do not start all large game servers simultaneously until resources and versions have been verified.
 
-## Was gehört ausdrücklich nicht ins Repository?
+## Language convention
 
-Reale .env-Dateien, Domains der eigenen Installation, Zugangsdaten, Spielstände, persistente Daten, Datenbanken, Zertifikate, Backups, private Inventuren und historische Serverdaten. Nur Scaffolding, eigener Quellcode, Vorlagen und allgemeine Dokumentation werden getrackt. Die .gitignore schützt die üblichen Pfade; vor jedem Commit auch die tatsächlich gestagten Dateien prüfen. Keine echten Geheimnisse in Commit-Nachrichten, Issues oder Screenshots.
+Use English for documentation, source code, comments, configuration examples, script messages, and commit messages. Maintain one English version rather than duplicate German and English documentation.
 
-Der Stand ist ein Entwicklungs- und Migrationsgerüst, kein ungeprüft produktionsreifer Deployment-Release. Vor dem Produktivstart die Checkliste abarbeiten.
+## What must never be committed?
+
+Real .env files, actual deployment domains, credentials, game saves, persistent data, databases, certificates, backups, private inventories, and historical server data. Only scaffolding, project source code, templates, and general documentation are tracked. The .gitignore covers common paths; inspect the actual staged files before every commit. Never include real secrets in commit messages, issues, or screenshots.
+
+This repository is a development and migration scaffold, not an unverified production-ready deployment release. Complete the checklist before starting production.

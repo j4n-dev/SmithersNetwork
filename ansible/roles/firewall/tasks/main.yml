@@ -1,13 +1,13 @@
 ---
-# UFW schützt Host-Dienste. Docker-DNAT wird separat über Provider/Host-Filter geprüft.
-- name: SSH erlauben bevor die Firewall aktiviert wird
+# UFW protects host services. Docker DNAT is checked separately using provider or host filters.
+- name: Allow SSH before enabling the firewall
   community.general.ufw:
     rule: allow
     port: "{{ ssh_port | string }}"
     proto: tcp
     comment: Smithers SSH management
 
-- name: Optional explizit freigegebene Host-Serviceports erlauben
+- name: Optionally allow explicitly approved host service ports
   community.general.ufw:
     rule: allow
     port: "{{ item.port | string }}"
@@ -15,24 +15,24 @@
     comment: Smithers approved public service
   loop: "{{ public_service_ports }}"
 
-- name: Eingehend standardmäßig sperren
+- name: Deny incoming traffic by default
   community.general.ufw:
     direction: incoming
     policy: deny
 
-- name: Ausgehend standardmäßig erlauben
+- name: Allow outgoing traffic by default
   community.general.ufw:
     direction: outgoing
     policy: allow
 
-- name: UFW aktivieren
+- name: Enable UFW
   community.general.ufw:
     state: enabled
 
-- name: UFW-Status prüfen
+- name: Check UFW status
   ansible.builtin.command: ufw status verbose
   register: ufw_status
   changed_when: false
-- name: UFW-Status anzeigen
+- name: Display UFW status
   ansible.builtin.debug:
     var: ufw_status.stdout_lines

@@ -1,12 +1,12 @@
 ---
-- name: Existierende verwaltete SSH-Konfiguration prüfen
+- name: Check the existing managed SSH configuration
   ansible.builtin.stat:
     path: /etc/ssh/sshd_config.d/00-smithers-hardening.conf
   register: original_ssh_dropin
 
-- name: Testen, bevor die SSH-Konfiguration neu geladen wird
+- name: Test before reloading the SSH configuration
   block:
-    - name: Schlüssel-Anmeldung erzwingen und Root-Login abschalten
+    - name: Require key authentication and disable root login
       ansible.builtin.copy:
         dest: /etc/ssh/sshd_config.d/00-smithers-hardening.conf
         content: |
@@ -22,27 +22,27 @@
         mode: '0644'
         backup: true
       register: hardening_dropin
-    - name: Vollständige sshd-Konfiguration syntaktisch prüfen
+    - name: Validate the syntax of the complete sshd configuration
       ansible.builtin.command: /usr/sbin/sshd -t
       changed_when: false
-    - name: Effektive sshd-Konfiguration überprüfen
+    - name: Check the effective sshd configuration
       ansible.builtin.command: /usr/sbin/sshd -T
       register: sshd_effective
       changed_when: false
-    - name: Sicherstellen, dass keine frühere Direktive die Regeln übersteuert
+    - name: Ensure no earlier directive overrides these settings
       ansible.builtin.assert:
         that:
           - "'pubkeyauthentication yes' in sshd_effective.stdout_lines"
           - "'passwordauthentication no' in sshd_effective.stdout_lines"
           - "'kbdinteractiveauthentication no' in sshd_effective.stdout_lines"
           - "'permitrootlogin no' in sshd_effective.stdout_lines"
-    - name: OpenSSH erst nach erfolgreicher Prüfung neu laden
+    - name: Reload OpenSSH only after successful validation
       ansible.builtin.service:
         name: ssh
         state: reloaded
       when: hardening_dropin.changed
   rescue:
-    - name: Vorherige Drop-in-Konfiguration wiederherstellen (falls vorhanden)
+    - name: Restore the previous drop-in configuration (if present)
       ansible.builtin.copy:
         src: "{{ hardening_dropin.backup_file }}"
         dest: /etc/ssh/sshd_config.d/00-smithers-hardening.conf
@@ -54,7 +54,7 @@
         - original_ssh_dropin.stat.exists
         - hardening_dropin is defined
         - hardening_dropin.backup_file is defined
-    - name: Neu angelegte fehlerhafte Drop-in-Datei entfernen
+    - name: Remove the newly created invalid drop-in file
       ansible.builtin.file:
         path: /etc/ssh/sshd_config.d/00-smithers-hardening.conf
         state: absent
@@ -62,12 +62,12 @@
         - not original_ssh_dropin.stat.exists
         - hardening_dropin is defined
         - hardening_dropin.changed | default(false)
-    - name: Hardening bei Fehler ausdrücklich abbrechen
+    - name: Explicitly abort hardening on failure
       ansible.builtin.fail:
-        msg: "SSHD-Prüfung fehlgeschlagen; vorhandenen Zugang offen lassen und die Konfiguration überprüfen."
+        msg: "SSHD validation failed; keep the existing access open and review the configuration."
 
-- name: Bestehende Ansible-SSH-Verbindung zurücksetzen
+- name: Reset the existing Ansible SSH connection
   ansible.builtin.meta: reset_connection
-- name: Neue SSH-Verbindung nach der Härtung testen
+- name: Test a new SSH connection after hardening
   ansible.builtin.wait_for_connection:
     timeout: 45

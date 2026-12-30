@@ -1,36 +1,36 @@
-# Sicherheit und produktiver Betrieb
+# Security and production operations
 
-## Lokale Konfiguration
+## Local configuration
 
-Alle echten Domains und Zugangsdaten gehören ausschließlich in ignorierte .env-Dateien. Beispiele:
+Store all real domains and credentials exclusively in ignored .env files. Examples:
 - Root: DASHBOARD_HOST, BESZEL_HOST, BESZEL_APP_URL.
 - services: OBSIDIAN_HOST.
-- smithers-panel: PANEL_HOST und DISCORD_REDIRECT_URI (muss exakt der OAuth-App entsprechen).
-- traefik: ACME-E-Mail und ein minimal berechtigter DNS-API-Token.
+- smithers-panel: PANEL_HOST and DISCORD_REDIRECT_URI (must match the OAuth application exactly).
+- traefik: ACME email and a DNS API token with the minimum required permissions.
 
-Webrouten in PROD sind zunächst deaktiviert. Nur bewusst konfigurierte Routen aktivieren. Docker-API-Socket-Proxies, RCON und Datenbanken dürfen nicht öffentlich erreichbar sein. Eine öffentliche GitHub-Ablage ist keine Berechtigung, die produktiven Dienste zu veröffentlichen.
+PROD web routes are disabled initially. Enable only deliberately configured routes. Docker API socket proxies, RCON, and databases must not be publicly accessible. A public GitHub repository does not authorize exposing production services.
 
-## Vor dem Deployment
+## Before deployment
 
-- Host aktuell halten, SSH-Schlüssel und Firewall prüfen, root-Zugriff minimieren, Docker-Berechtigungen begrenzen.
-- Firewall einschließlich Docker-Portpublishing prüfen; veröffentlichte Ports können Host-Firewall-Regeln umgehen.
-- TLS, DNS und Authentication pro Umgebung konfigurieren und testen. Keine selbstsignierten DEV-Zertifikate als PROD-Konfiguration übernehmen.
-- Eigene DB-, JWT-, RCON- und OAuth-Secrets verwenden. Bei einer Migration die Schlüsselverschlüsselung bestehender DB-Inhalte beachten.
-- Dienst- und Image-Versionen kontrolliert aktualisieren, aktuell bestehende Dependency-Advisories prüfen, Images für Releases möglichst per Digest pinnen.
-- Container-Scope-Filter und isolierte Netze reduzieren Risiken; sie ersetzen keine echte Mandantentrennung auf einem gemeinsamen Docker-Daemon. Unvertrauenswürdige Test-Workloads auf eigenem Host oder eigener VM betreiben.
-- Alle Daten vor einer Migration extern sichern, Prüfsummen erstellen und einen Restore in einer isolierten Umgebung testen. Datenbank bevorzugt logisch sichern und wiederherstellen.
-- Große Gameserver einzeln aktivieren, Version und Weltformat mit den bestehenden Daten abgleichen und Ressourcenlimits testen.
-- Panel-OAuth, Beszel-Agent, in-game Verbindungen und Restore-Funktionen vor produktiver Nutzung tatsächlich testen.
+- Keep the host up to date, verify SSH keys and firewall rules, minimize root access, and restrict Docker permissions.
+- Verify firewall behavior including Docker port publishing; published ports can bypass host firewall rules.
+- Configure and test TLS, DNS, and authentication per environment. Do not reuse self-signed DEV certificates as the PROD configuration.
+- Use separate DB, JWT, RCON, and OAuth secrets. During migration, account for encryption keys protecting existing database contents.
+- Update service and image versions in a controlled manner, review current dependency advisories, and pin release images by digest where possible.
+- Container scope filters and isolated networks reduce risk but do not provide true tenant isolation on a shared Docker daemon. Run untrusted test workloads on a separate host or VM.
+- Back up all data externally before migration, generate checksums, and test restoration in an isolated environment. Prefer logical database backups and restores.
+- Enable large game servers individually, verify versions and world formats against existing data, and test resource limits.
+- Test panel OAuth, the Beszel agent, in-game connections, and restore functions before production use.
 
-## Git-Prüfung vor Push
+## Git verification before pushing
 
     git status --short
     git diff --cached --stat
     git ls-files
     git check-ignore -v infra/.env.prod infra/games/data/prod/save.tar _archive/local-backup.tar
 
-Die produktiven Dateien niemals mit git add -f in Git aufnehmen. Secrets dürfen auch in der Git-Historie nicht vorhanden sein. Bei versehentlich veröffentlichten Credentials diese unverzüglich widerrufen/rotieren; bloßes Löschen der Datei reicht nicht.
+Never force-add production files with git add -f. Secrets must not exist in Git history either. If credentials are accidentally published, revoke or rotate them immediately; merely deleting the file is insufficient.
 
-## Bekannte Grenzen
+## Known limitations
 
-Der Panel-Backendzugriff auf Docker ist eingeschränkt, aber nicht mit einer vollständigen Sandbox gleichzusetzen. Backup/Restore des Panels ist noch nicht mit allen realen Spielständen end-to-end geprüft. DEV-Basis, statische Compose-Modelle und einfache lokale Smoke-Tests sind nicht der Nachweis eines produktionsreifen Systems. Eine gründliche Dependency- und Runtime-Sicherheitsprüfung vor öffentlichem Dienstbetrieb bleibt notwendig.
+The panel backend's Docker access is restricted but is not equivalent to a complete sandbox. Panel backup and restore have not been tested end to end with every real game save. The DEV base stack, static Compose models, and basic local smoke tests do not establish production readiness. A thorough dependency and runtime security review remains necessary before exposing services publicly.

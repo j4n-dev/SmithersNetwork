@@ -1,25 +1,25 @@
 ---
-# Kopiere diese Datei nach vars.local.yml; echte Angaben nie committen.
+# Copy this file to vars.local.yml; never commit real values.
 admin_user: admin
 infra_user: infra
 runner_user: smithers-runner
 admin_pubkey_path: ~/.ssh/id_ed25519.pub
-# False: sudo benötigt lokales Passwort (per passwd im Bootstrap setzen).
-# True: SSH-Key-Zugriff impliziert volle sudo-Rechte; bewusst entscheiden.
+# False: sudo requires a local password (set it with passwd during bootstrap).
+# True: SSH key access implies full sudo privileges; choose deliberately.
 admin_passwordless_sudo: false
 
 deployment_root: /home/infra/SmithersNetwork
-# Nur für einen frischen Server, ausdrücklich lokal bestätigen.
+# For a fresh server only; explicitly confirm locally.
 confirm_fresh_host: false
 confirm_new_admin_login: false
-# Docker umgeht UFW für veröffentlichte Ports. Vor Docker-Installation
-# muss eine unabhängig geprüfte Provider-/Host-Firewall existieren.
+# Docker bypasses UFW for published ports. Before installing Docker,
+# an independently verified provider or host firewall must be in place.
 confirm_container_firewall: false
-# UFW erlaubt SSH über diesen Port; SSH-Portwechsel nicht Teil des Entwurfs.
+# UFW allows SSH on this port; changing the SSH port is outside the scope of this draft.
 ssh_port: 22
-# Optional: reale Dienste nach Bedarf freischalten. Standard: nur SSH.
+# Optional: allow live services as needed. Default: SSH only.
 public_service_ports: []
-# Beispiele (erst zur Inbetriebnahme aktivieren, auch Provider-Firewall):
+# Examples (enable only when commissioning services, including the provider firewall):
 # public_service_ports:
 #   - { port: '80', proto: tcp }
 #   - { port: '443', proto: tcp }

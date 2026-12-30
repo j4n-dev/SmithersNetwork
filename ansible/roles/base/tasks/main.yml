@@ -1,17 +1,17 @@
 ---
-- name: Verfügbare Paketupdates installieren
+- name: Install available package updates
   ansible.builtin.apt:
     update_cache: true
     upgrade: safe
 
-- name: Sicherheitsupdates und Basiswerkzeuge installieren
+- name: Install security update tooling and essential packages
   ansible.builtin.apt:
     name: [ca-certificates, git, curl, gnupg, ufw, unattended-upgrades, python3-debian, openssh-server, sudo, rsync, tar]
     state: present
     update_cache: true
     cache_valid_time: 3600
 
-- name: Automatische Sicherheitsupdates aktivieren, keine automatischen Neustarts
+- name: Enable automatic security updates without automatic reboots
   ansible.builtin.copy:
     dest: /etc/apt/apt.conf.d/52-smithers-unattended
     content: |
@@ -22,13 +22,13 @@
     group: root
     mode: '0644'
 
-- name: APT-Update-Timer aktivieren
+- name: Enable the APT update timer
   ansible.builtin.systemd_service:
     name: apt-daily.timer
     enabled: true
     state: started
 
-- name: Upgrade-Timer aktivieren
+- name: Enable the upgrade timer
   ansible.builtin.systemd_service:
     name: apt-daily-upgrade.timer
     enabled: true

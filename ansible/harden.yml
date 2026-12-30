@@ -1,7 +1,7 @@
 ---
-# Phase 2: ausschließlich aus neuem, getesteten Admin-Zugang.
-# Einrichtung, kein Deployment, kein Daten-Restore, keine Containerstarts.
-- name: Host härten und Docker vorbereiten
+# Phase 2: use only the new, tested admin access.
+# Host setup only: no deployment, data restoration, or container startup.
+- name: Harden the host and prepare Docker
   hosts: smithers
   become: true
   gather_facts: true
@@ -10,7 +10,7 @@
   vars_files:
     - [vars.local.yml, vars.example.yml]
   pre_tasks:
-    - name: Geprüften Zugang und frischen Host voraussetzen
+    - name: Require verified access and a fresh host
       ansible.builtin.assert:
         that:
           - confirm_fresh_host | bool
@@ -26,8 +26,8 @@
           - infra_user == 'infra'
           - admin_user not in [infra_user, runner_user]
           - deployment_root == '/home/infra/SmithersNetwork'
-        fail_msg: "Erst Admin-Key, sudo und externe Docker-Portfilterung testen und bestätigen."
-    - name: Sudo wirklich testen
+        fail_msg: "Test and confirm the admin SSH key, sudo access, and upstream Docker port filtering first."
+    - name: Verify sudo access
       ansible.builtin.command: id -u
       register: become_check
       changed_when: false
@@ -39,6 +39,6 @@
     - docker_engine
     - deployment
   post_tasks:
-    - name: Keine produktiven Daten verändert oder Container gestartet
+    - name: Confirm no production data changed or containers started
       ansible.builtin.debug:
-        msg: "Host-Basis eingerichtet. Vor Compose-Start DNS, Firewall, Secrets, Restore und Rechte prüfen."
+        msg: "Host baseline configured. Verify DNS, firewall, secrets, restore, and permissions before starting Compose."

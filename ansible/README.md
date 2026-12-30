@@ -1,103 +1,102 @@
-# Ansible – Neuaufbau des Linux-Hosts (Entwurf)
+# Ansible – Linux host provisioning
 
-Ziel: Ein frischer Ubuntu-LTS-Host (22.04, 24.04 oder 26.04; für den Neuaufbau bevorzugt 26.04 nach bestandenem Kompatibilitätstest) soll reproduzierbar vorbereitet werden. Das Playbook ist ein kommentierter Entwurf. Beide Playbooks haben die Syntaxprüfung mit Ansible Core 2.19.15 bestanden; zusätzlich liefen Bootstrap und Hardening erfolgreich auf einer isolierten Ubuntu-24.04.5-VM sowie einer Ubuntu-26.04-LTS-VM. Bootstrap und Hardening wurden anschließend auch auf einem frisch installierten Ubuntu-26.04.1-LTS-Zielhost erfolgreich ausgeführt; der Compose-Stack und Daten-Restore bleiben getrennte Schritte. Es installiert keine Spielstände und startet keinen Compose-Stack.
+Goal: reproducibly prepare a fresh Ubuntu LTS host (22.04, 24.04, or 26.04, with 26.04 preferred following successful compatibility testing). The playbooks are documented and reviewable. Both passed syntax checks with Ansible Core 2.19.15; bootstrap and hardening also completed successfully in isolated Ubuntu 24.04.5 and Ubuntu 26.04 LTS VMs. Bootstrap and hardening were subsequently executed successfully on a fresh Ubuntu 26.04.1 LTS target host. Compose deployment and data restoration remain separate steps. These playbooks neither install game saves nor start the Compose stack.
 
-## Aufbau
+## Structure
 
-| Datei/Rolle | Zweck |
+| File/role | Purpose |
 | --- | --- |
-| bootstrap.yml | Benutzer, Public Key und sudo; bestehender SSH-Zugang bleibt erhalten |
-| harden.yml | Nach getrennt getesteter Anmeldung: Updates, Firewall, SSH, Docker, Projektordner |
-| roles/base | APT, Sicherheitstimer und Basiswerkzeuge |
-| roles/firewall | UFW, zuerst SSH erlauben, danach default deny |
-| roles/ssh_hardening | Schlüssel-Authentifizierung, Passwort- und Root-Login aus, sshd-Prüfung vor Reload |
-| roles/docker_engine | Offizielle APT-Quelle, Docker Engine, Compose, nur Infra in Docker-Gruppe |
-| roles/deployment | Projektwurzel und Modulverzeichnisse, keine Datenänderungen |
-| inventory.example.yml | Beispielsserver, keine echten Adressen |
-| vars.example.yml | Einstellungsbeispiele, keine privaten Schlüssel |
+| bootstrap.yml | Users, public key, and sudo; retains existing SSH access |
+| harden.yml | After independently testing login: updates, firewall, SSH, Docker, project directories |
+| roles/base | APT, security timers, and essential tools |
+| roles/firewall | UFW; allow SSH before default deny |
+| roles/ssh_hardening | Key authentication; disable password and root login; validate sshd before reloading |
+| roles/docker_engine | Official APT repository, Docker Engine, Compose; only infra joins the Docker group |
+| roles/deployment | Project root and module directories; no data changes |
+| inventory.example.yml | Example host, no real addresses |
+| vars.example.yml | Example settings, no private keys |
 
-## Voraussetzungen
+## Prerequisites
 
-- Frisch installierter Ubuntu 22.04/24.04/26.04 Server mit SSH, Python 3 und initialem Root-Zugang. Host-Key über Providerkonsole prüfen. Alte Serverdaten vorher extern sichern und Restore-Test abschließen.
-- Ansible auf einem Linux-Controller, z. B. einer Ubuntu-WSL-Distribution. Docker Desktop allein stellt keine allgemeine Linux-Arbeitsdistribution bereit. Alternativ ein separater Ansible-Container mit korrektem SSH-Agent/Key-Schutz.
-- Ansible-Core ab Version 2.20 für Ubuntu 26.04 (Python 3.14; getestet mit 2.20.12), Collections ansible.posix und community.general. Das Playbook berührt niemals den privaten SSH-Schlüssel. Der öffentliche Schlüssel wird lokal gelesen.
-- Provider-/Upstream-Firewall oder verifizierte Docker-Forwarding-Regeln für IPv4 und IPv6. UFW allein schützt veröffentlichte Docker-Ports nicht. Keine Container öffentlich starten, bevor das geprüft ist.
+- Fresh Ubuntu 22.04/24.04/26.04 server with SSH, Python 3, and initial root access. Verify the host key using the provider console. Back up existing server data externally and complete a restore test first.
+- Ansible on a Linux controller, for example an Ubuntu WSL distribution. Docker Desktop by itself does not provide a general-purpose Linux working distribution. Alternatively, use a separate Ansible container with appropriate SSH agent and key protection.
+- Ansible Core 2.20 or newer for Ubuntu 26.04 (Python 3.14; tested with 2.20.12), and the ansible.posix and community.general collections. The playbook never accesses the private SSH key. It reads the public key locally.
+- Provider/upstream firewall or verified Docker forwarding rules for IPv4 and IPv6. UFW alone does not protect published Docker ports. Do not expose containers publicly before verifying this.
 
-## Schritt 1: Controller vorbereiten
+## Step 1: Prepare the controller
 
-Beispiel mit Ubuntu-WSL: Installiere Python/pipx über APT und dann Ansible in einer isolierten Umgebung, falls es nicht bereits installiert ist.
+Example using Ubuntu WSL: install Python/pipx via APT, then install Ansible in an isolated environment if it is not already available.
 
     sudo apt update
     sudo apt install -y pipx
     pipx install ansible-core
     pipx ensurepath
 
-Neue Shell öffnen und in diesem Ordner arbeiten:
+Open a new shell and work in this directory:
 
     cp inventory.example.yml inventory.local.yml
     cp vars.example.yml vars.local.yml
     ansible-galaxy collection install -r requirements.yml
 
-Alternativ das Ansible-Komplettpaket (pipx install ansible) verwenden, falls der Galaxy-Dienst gerade nicht erreichbar ist. Die Collections müssen verfügbar sein. Beide local.yml-Dateien sind Git-ignoriert. In inventory.local.yml die echte Adresse und als ansible_user den gewünschten Admin-Namen (z. B. jan) setzen. Den SSH-Privatschlüssel lokal im Agent lassen (ggf. ssh-add); nie in dieses Repository kopieren. In vars.local.yml admin_user, admin_pubkey_path und confirm_fresh_host nach realer Prüfung setzen. Standardmäßig verlangt sudo ein Passwort, SSH später trotzdem einen Schlüssel.
+Alternatively, use the full Ansible package (pipx install ansible) if Galaxy is unavailable. The required collections must be installed. Both local.yml files are ignored by Git. Set the actual address and preferred admin username (for example, admin) as ansible_user in inventory.local.yml. Keep the private SSH key in the local agent (use ssh-add if necessary); never copy it into this repository. In vars.local.yml, set admin_user, admin_pubkey_path, and confirm_fresh_host after verifying the actual host. By default, sudo requires a password even though subsequent SSH access requires a key.
 
-## Schritt 2: Bootstrap (vorerst Root-Login behalten)
+## Step 2: Bootstrap (retain root login for now)
 
-Erste Root-Anmeldung und neuen Host-Key aus vertrauenswürdiger Quelle prüfen. Auf einem Minimalimage ohne Python ggf. zuerst python3 installieren. Danach:
+Verify the initial root login and the new host key using a trusted source. On a minimal image without Python, install python3 first if necessary. Then run:
 
     ansible-playbook -i inventory.local.yml bootstrap.yml -e ansible_user=root
 
-Bei Passwort-sudo im vorhandenen Root-Terminal einmal passwd <admin> ausführen. Anschließend eine frische, zweite SSH-Verbindung als Admin aufbauen und sudo -v sowie sudo whoami ausführen. Erst wenn beide funktionieren, fortfahren. Provider-Rescue-Konsole und bisherigen Root-Login während des Wechsels verfügbar halten. Bei Passwortless-sudo nur bewusst admin_passwordless_sudo: true wählen; damit ist der Admin-Key praktisch ein Root-Key.
+For password-based sudo, run passwd <admin> once in the existing root terminal. Then establish a fresh, second SSH session as the admin and run sudo -v and sudo whoami. Proceed only once both succeed. Keep the provider rescue console and the existing root login available during the transition. Choose admin_passwordless_sudo: true only deliberately; this effectively makes the admin SSH key a root key.
 
-## Schritt 3: Firewall und Hardening
+## Step 3: Firewall and hardening
 
-Vorher den Provider-/Upstream-Filter insbesondere für Docker-DNAT prüfen und nur erforderliche Ports zulassen. Standard ist SSH; Web und Spiele erst zur Inbetriebnahme freigeben. Erwartete öffentliche PROD-Ports des Compose-Modells: TCP 80/443, 25567, 25569; UDP 34197; 7DTD TCP 26900 und UDP 26900–26902. Nicht alle Ports müssen offen sein. DEV ist loopback-gebunden.
+First verify the provider/upstream filter, especially Docker DNAT, and allow only the required ports. The default is SSH; allow web and game ports only when commissioning the corresponding services. Expected public PROD ports in the Compose model: TCP 80/443, 25567, 25569; UDP 34197; 7DTD TCP 26900 and UDP 26900–26902. Not all ports need to be open. DEV binds to loopback.
 
-Setze confirm_new_admin_login und confirm_container_firewall erst nach den jeweiligen Prüfungen auf true. Dann aus dem Controller:
+Set confirm_new_admin_login and confirm_container_firewall to true only after completing the corresponding checks. Then run from the controller:
 
     ansible-playbook -i inventory.local.yml harden.yml -K
 
-Bei ausdrücklich gewähltem Passwortless-sudo entfällt -K. Das Playbook validiert sshd vollständig vor Reload und testet den Admin-Zugang erneut. Der Direkt-Root-Login und die SSH-Passwortanmeldung werden abgeschaltet, lokale sudo-Passwörter bleiben möglich. Der SSH-Port 22 bleibt unverändert. Kein automatischer Neustart.
+Omit -K only if passwordless sudo has been deliberately selected. The playbook fully validates sshd before reloading and tests admin access again. Direct root login and SSH password authentication are disabled, but local sudo passwords remain supported. SSH port 22 is unchanged. No automatic reboot is performed.
 
-Docker installiert die eigenen Firewall-Ketten. Die hier konfigurierte UFW-Regel ist nur eine Host-Firewall. Provider-/Host-Portfilterung muss zusätzlich getestet werden; insbesondere keine Docker-Socket-Proxy-, Datenbank- oder RCON-Ports ungewollt exponieren. ufw-docker ist eine mögliche zusätzliche, separat zu testende Integration, nicht automatisch Teil des Entwurfs.
+Docker installs its own firewall chains. The UFW rules configured here provide only a host firewall. Test provider/host port filtering separately; in particular, avoid unintentionally exposing Docker socket proxy, database, or RCON ports. ufw-docker is a possible additional integration requiring separate testing, not an automatic part of these playbooks.
 
-## Optional: SSH-Begrüßung
+## Optional: SSH login dashboard
 
-Die [Smithers-MOTD](motd/) zeigt Ressourcen, Container, Wartungsstatus und TLS-Laufzeiten. Sie kann nach dem Hardening separat installiert werden.
+The [Smithers MOTD](motd/) shows resources, containers, maintenance status, and TLS certificate lifetimes. Install it separately after hardening if desired.
 
-## Schritt 4: Deployment separat
+## Step 4: Deploy separately
 
-Der persönliche Admin bleibt der einzige administrative SSH-Zugang. Infra besitzt das Projekt unter /home/infra/SmithersNetwork und ist Docker-Gruppenmitglied (damit faktisch root-äquivalent). Zugriff nur für vertrauenswürdige Administration. Der vorbereitete Runner hat keine Docker-Berechtigung, keinen Login und wird nicht registriert; öffentliche Repo-Workflows niemals auf einem privilegierten PROD-Runner ausführen.
+The personal admin remains the sole administrative SSH account. Infra owns the project at /home/infra/SmithersNetwork and belongs to the Docker group (effectively root-equivalent). Restrict access to trusted administrators. The prepared runner has no Docker permissions, no login, and is not registered. Never run public repository workflows on a privileged PROD runner.
 
-Nach Prüfung und getrenntem Restore können gewünschte Compose-Dienste zielgerichtet verwaltet werden:
+After verifying and restoring data separately, manage the desired Compose services explicitly:
 
     sudo -u infra -H docker compose --project-directory /home/infra/SmithersNetwork/infra --env-file /home/infra/SmithersNetwork/infra/.env.prod up -d
 
-Erst git-Checkout, lokale echte Env-Dateien, private DNS/Cloudflare-Token, per-Service Datenrechte/UIDs/GIDs und geprüfte Restore-Archive bereitstellen. Vorhandene Linux-Archive erhalten UID/GID; niemals pauschal rekursiv chown auf alle Daten anwenden. MariaDB bevorzugt logisch sichern und wiederherstellen. Traefik übernimmt Let's Encrypt / Cloudflare DNS-01 selbst. Ansible enthält weder echte Zertifikate noch Zugangsdaten.
+First prepare the Git checkout, real local environment files, private DNS/Cloudflare tokens, per-service data permissions/UIDs/GIDs, and verified restore archives. Existing Linux archives preserve UID/GID; never apply a blanket recursive chown to all data. Prefer logical MariaDB backup and restoration. Traefik handles Let's Encrypt / Cloudflare DNS-01 itself. Ansible contains no real certificates or credentials.
 
-## Prüfung und Grenzen
+## Validation and limitations
 
-### Lokaler VM-Test (2026-12-29)
+### Local VM test (2026-12-29)
 
-Auf einer frischen Ubuntu-24.04.5-LTS-VM wurden Bootstrap (11 Tasks, 0 Fehler), Hardening (34 Tasks, 0 Fehler) und ein zweiter Hardening-Lauf nach Neustart (33 Tasks, 0 Fehler) ausgeführt. Verifiziert: neuer Admin-Key-Login mit sudo, abgewiesener Root-SSH-Login, abgeschaltete SSH-Passwortanmeldung, aktive UFW mit SSH-Regel für IPv4/IPv6, APT-Sicherheitstimer, Docker Engine 29.10.2 und Compose 5.8.1, Infra-Docker-Zugriff, isolierter Runner ohne Docker-Gruppe und Projektordnerrechte 0750. Der zweite Lauf meldete noch einen Verzeichnis-Task als geändert; vollständige Null-Änderungs-Idempotenz ist damit nicht bestätigt.
+On a fresh Ubuntu 24.04.5 LTS VM, bootstrap (11 tasks, 0 failures), hardening (34 tasks, 0 failures), and a second hardening run after reboot (33 tasks, 0 failures) completed successfully. Verified: new admin key login with sudo, rejected root SSH login, disabled SSH password authentication, active UFW with SSH rules for IPv4/IPv6, APT security timers, Docker Engine 29.10.2 and Compose 5.8.1, infra Docker access, isolated runner without Docker group membership, and project directory permissions of 0750. The second run still reported one directory task as changed; full zero-change idempotence was not established.
 
-Der Test verwendete passwortloses sudo ausschließlich in der Labor-VM und eine isolierte VM-Netzgrenze. Das ist keine Prüfung der echten Provider-Firewall, der produktiven SSH-Schlüssel, Passwort-sudo, DNS/TLS oder des Deployment-/Daten-Restores. Diese Prüfungen bleiben für den neu installierten Zielhost erforderlich.
+The test used passwordless sudo exclusively inside the lab VM and an isolated VM network boundary. This does not verify the actual provider firewall, production SSH keys, password-based sudo, DNS/TLS, or deployment/data restoration. These checks are required on the freshly installed target host.
 
+### Ubuntu 26.04 LTS compatibility test (2026-12-29)
 
-### Ubuntu-26.04-LTS-Kompatibilitätstest (2026-12-29)
+Isolated Ubuntu 26.04 LTS VM with Python 3.14.4 and Ansible Core 2.20.12. Bootstrap: 11 tasks, 5 changes, 0 failures; hardening: 34 tasks, 11 changes, 0 failures; repeat hardening run: 33 tasks, 0 changes, 0 failures. Verified the new admin key login with sudo, rejection of root SSH login, SSH without password/keyboard-interactive authentication, UFW (SSH IPv4/IPv6), active security update timers, Docker 29.10.2/Compose 5.8.1, infra Docker access, runner without Docker group membership, and project directories with mode 0750. The VM was subsequently shut down. Only the two operating-system version allowlists were taken from the tested copy. Ansible Core 2.19 does not support Python 3.14; use at least 2.20 for Ubuntu 26.04. Deprecation notices about automatically injected facts in Ansible 2.20 are warnings, not test failures; address them before moving to Ansible Core 2.24.
 
-Isolierte Ubuntu-26.04-LTS-VM mit Python 3.14.4, Ansible Core 2.20.12. Bootstrap 11 Tasks, 5 Änderungen, 0 Fehler; Hardening 34 Tasks, 11 Änderungen, 0 Fehler; erneuter Hardening-Lauf 33 Tasks, 0 Änderungen, 0 Fehler. Der neue Admin-Key-Login mit sudo, der abgewiesene Root-SSH-Login, SSH ohne Passwort/KbdInteractive, UFW (SSH IPv4/IPv6), aktive Sicherheitsupdate-Timer, Docker 29.10.2/Compose 5.8.1, Infra-Docker-Zugang, Runner ohne Docker-Gruppe und 0750-Projektordner wurden verifiziert. Die VM wurde danach heruntergefahren. Nur die beiden Versionsfreigaben wurden aus der getesteten Kopie übernommen. Ansible-Core 2.19 unterstützt Python 3.14 nicht; für 26.04 mindestens 2.20 verwenden. Hinweise auf veraltete automatisch injizierte Facts in Ansible 2.20 sind Warnungen, keine Testfehler; vor Wechsel auf Ansible Core 2.24 überarbeiten.
+The lab test does not establish that the real STRATO firewall, production credentials, password-based sudo, DNS/TLS, or actual data restoration work.
 
-Der Test ist kein Nachweis der realen STRATO-Firewall, produktiver Zugangsdaten, Passwort-sudo, DNS/TLS oder des tatsächlichen Daten-Restores.
-
-Nur Syntaxprüfung zunächst:
+Start with syntax checks only:
 
     ansible-playbook -i inventory.example.yml bootstrap.yml --syntax-check
     ansible-playbook -i inventory.example.yml harden.yml --syntax-check
 
-Bei reinem Syntaxcheck wird die Example-Vorlage verwendet, falls vars.local.yml fehlt. Alle Ausführungsbestätigungen sind in der Vorlage deaktiviert. Syntax ist kein End-to-End-Test; vor echter Ausführung Host-/OS-Version, SSH- und sudo-Verhalten, Docker-Firewall, Root-Rückfall und alle Dienst-UIDs auf isoliertem Linux-Host prüfen. Der Entwurf enthält bewusst keine automatischen Volumes- oder Datenlöschungen, keine DNS- oder Provider-API-Änderungen und keine automatische Registrierung eines Runners. Keine CIS-Zertifizierung.
+For syntax checks, the example template is used if vars.local.yml is missing. All execution confirmations are disabled in the template. Syntax validation is not an end-to-end test; before running against a real host, verify the host and OS version, SSH and sudo behavior, Docker firewall, root recovery access, and all service UIDs in an isolated Linux environment. The playbooks intentionally do not automatically delete volumes or data, modify DNS or provider APIs, or register a runner. This is not a CIS certification.
 
-Offizielle Referenzen:
-- [Ansible-Playbooks](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_intro.html)
-- [Docker Engine unter Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
-- [Docker-Firewall und Paketfilterung](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
+Official references:
+- [Ansible playbooks](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_intro.html)
+- [Docker Engine on Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
+- [Docker firewall and packet filtering](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
 - [Ansible UFW](https://docs.ansible.com/projects/ansible/latest/collections/community/general/ufw_module.html)

@@ -1,6 +1,6 @@
 ---
-# Offizielle Docker-APT-Quelle, keine Shell-Installer oder globalen APT-Keys.
-- name: APT-Keyring-Verzeichnis anlegen
+# Use the official Docker APT repository, not shell installers or global APT keys.
+- name: Create the APT keyring directory
   ansible.builtin.file:
     path: /etc/apt/keyrings
     state: directory
@@ -8,7 +8,7 @@
     group: root
     mode: '0755'
 
-- name: Docker-Repository-Schlüssel über HTTPS laden
+- name: Download the Docker repository key over HTTPS
   ansible.builtin.get_url:
     url: https://download.docker.com/linux/ubuntu/gpg
     dest: /etc/apt/keyrings/docker.asc
@@ -16,12 +16,12 @@
     group: root
     mode: '0644'
 
-- name: Paketarchitektur bestimmen
+- name: Determine the package architecture
   ansible.builtin.command: dpkg --print-architecture
   register: package_arch
   changed_when: false
 
-- name: Docker-Paketquelle mit begrenztem Signaturschlüssel konfigurieren
+- name: Configure the Docker repository with a scoped signing key
   ansible.builtin.deb822_repository:
     name: docker
     types: [deb]
@@ -32,36 +32,36 @@
     signed_by: /etc/apt/keyrings/docker.asc
     state: present
 
-- name: Docker Engine und Compose-Plugin installieren
+- name: Install Docker Engine and the Compose plugin
   ansible.builtin.apt:
     name: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
     state: present
     update_cache: true
 
-- name: Nur Infra als Docker-Verwalter hinzufügen
+- name: Grant Docker management access only to infra
   ansible.builtin.user:
     name: "{{ infra_user }}"
     groups: docker
     append: true
 
-- name: Runner darf nicht Docker-Gruppenmitglied sein
+- name: Ensure the runner is not a member of the Docker group
   ansible.builtin.command: "id -nG {{ runner_user }}"
   register: runner_groups
   changed_when: false
   failed_when: "'docker' in runner_groups.stdout.split()"
 
-- name: Docker-Daemon einschalten, keine Compose-Dienste starten
+- name: Enable the Docker daemon without starting Compose services
   ansible.builtin.systemd_service:
     name: docker
     enabled: true
     state: started
 
-- name: Docker- und Compose-Version als Infra prüfen
+- name: Check Docker and Compose versions as infra
   ansible.builtin.command:
     argv: [runuser, -u, "{{ infra_user }}", --, docker, compose, version]
   changed_when: false
 
-- name: Docker-Daemonzugriff als Infra prüfen
+- name: Verify Docker daemon access as infra
   ansible.builtin.command:
     argv: [runuser, -u, "{{ infra_user }}", --, docker, info]
   changed_when: false

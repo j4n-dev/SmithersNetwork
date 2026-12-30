@@ -1,7 +1,7 @@
 ---
-# Phase 1: über den initialen, verifizierten Root-SSH-Zugang.
-# Kein SSH-Hardening und kein Docker, solange der Admin-Login ungeprüft ist.
-- name: Erstzugang und Benutzer vorbereiten
+# Phase 1: use the initial, verified root SSH access.
+# Do not harden SSH or install Docker until the admin login has been verified.
+- name: Prepare initial access and user accounts
   hosts: smithers
   become: true
   gather_facts: true
@@ -10,7 +10,7 @@
   vars_files:
     - [vars.local.yml, vars.example.yml]
   pre_tasks:
-    - name: Frischen Host und unterstütztes System bestätigen
+    - name: Confirm a fresh host and supported operating system
       ansible.builtin.assert:
         that:
           - confirm_fresh_host | bool
@@ -23,27 +23,27 @@
           - runner_user != infra_user
           - ansible_host != '192.0.2.10'
           - ssh_port | int == 22
-        fail_msg: "Nur auf bewusst bestätigtem frischem Ubuntu 22.04/24.04/26.04 mit Root-Zugang."
-    - name: Public Key auf dem Ansible-Controller lesen
+        fail_msg: "Run only on an explicitly confirmed fresh Ubuntu 22.04/24.04/26.04 host with root access."
+    - name: Read the public key on the Ansible controller
       ansible.builtin.set_fact:
         admin_public_key: "{{ lookup('ansible.builtin.file', admin_pubkey_path | expanduser) | trim }}"
       no_log: true
-    - name: Public Key validieren
+    - name: Validate the public key
       ansible.builtin.assert:
         that:
           - admin_public_key is match('^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/=]+( .*)?$')
           - "'PRIVATE KEY' not in admin_public_key"
-        fail_msg: "Nur eine gültige öffentliche SSH-Schlüsselzeile übergeben."
+        fail_msg: "Provide only a valid SSH public key line."
       no_log: true
   tasks:
-    - name: Basiswerkzeuge installieren
+    - name: Install essential tools
       ansible.builtin.apt:
         name: [sudo, openssh-server, ca-certificates, python3]
         state: present
         update_cache: true
         cache_valid_time: 3600
 
-    - name: Persönlichen Admin-Account erstellen
+    - name: Create the personal admin account
       ansible.builtin.user:
         name: "{{ admin_user }}"
         shell: /bin/bash
@@ -51,7 +51,7 @@
         groups: sudo
         append: true
 
-    - name: Eigenen Public Key hinterlegen (vorhandene Schlüssel nicht entfernen)
+    - name: Install the public key (retain existing keys)
       ansible.posix.authorized_key:
         user: "{{ admin_user }}"
         key: "{{ admin_public_key }}"
@@ -59,7 +59,7 @@
         exclusive: false
       no_log: true
 
-    - name: Sudo-Zugang ausdrücklich konfigurieren und validieren
+    - name: Explicitly configure and validate sudo access
       ansible.builtin.copy:
         dest: "/etc/sudoers.d/90-smithers-admin"
         content: "{{ admin_user }} ALL=(ALL:ALL) {{ 'NOPASSWD:' if (admin_passwordless_sudo | bool) else 'PASSWD:' }} ALL\n"
@@ -68,7 +68,7 @@
         mode: '0440'
         validate: /usr/sbin/visudo -cf %s
 
-    - name: Nicht-interaktiven Deployment-Account erstellen
+    - name: Create the non-interactive deployment account
       ansible.builtin.user:
         name: "{{ infra_user }}"
         home: /home/infra
@@ -76,7 +76,7 @@
         shell: /usr/sbin/nologin
         password_lock: true
 
-    - name: Separaten, noch nicht registrierten Runner-Account anlegen
+    - name: Create the separate, unregistered runner account
       ansible.builtin.user:
         name: "{{ runner_user }}"
         system: true
@@ -85,9 +85,9 @@
         shell: /usr/sbin/nologin
         password_lock: true
 
-    - name: Nächsten manuellen Schritt anzeigen
+    - name: Display the next manual step
       ansible.builtin.debug:
         msg:
-          - "Falls Passwort-sudo: Im bestehenden Root-Login passwd {{ admin_user }} ausführen."
-          - "Eine NEUE SSH-Sitzung als {{ admin_user }} mit Public Key öffnen, sudo -v und sudo whoami testen."
-          - "Root-Sitzung offen lassen. Erst danach harden.yml über den Admin-User ausführen."
+          - "For password-based sudo: run passwd {{ admin_user }} in the existing root session."
+          - "Open a NEW SSH session as {{ admin_user }} using the public key; test sudo -v and sudo whoami."
+          - "Keep the root session open. Only then run harden.yml as the admin user."

@@ -1,79 +1,79 @@
-# Backup und Maintenance: Zielkonzept
+# Backup and maintenance: target architecture
 
-**Entschieden:** Restic als Backup-Engine und Backrest als private Admin-Weboberfläche auf dem V-Server. Umsetzung nach Neuinstallation und erfolgreichem PROD-Restore. Noch keine Timer oder produktiven Backup-Jobs aktiviert. Die bestehenden Migrations-TARs bleiben unangetastet.
+**Decision:** Restic is the backup engine and Backrest is the private administration interface on the VPS. Implementation follows host reinstallation and successful PROD restoration. No timers or production backup jobs are enabled yet. Existing migration TAR archives remain untouched.
 
-## Architektur
+## Architecture
 
     Linux/PROD
-      Anwendungskonsistente Daten + Configs
-      systemd service + timer (alternativ Backrest-Zeitplanung: nur ein Scheduler)
-             -> verschlüsseltes lokales Restic-Repository (kurze Historie)
-             -> Backrest Weboberfläche, ausschließlich Admin-Bereich
+      Application-consistent data and configuration
+      systemd service + timer (or Backrest scheduling: one scheduler only)
+             -> encrypted local Restic repository (short history)
+             -> Backrest web interface, admin access only
                  ^
-                 | SFTP über SSH, Verbindung wird von Windows aufgebaut
+                 | SFTP over SSH, connection initiated by Windows
                  |
-    Windows-Heimrechner (unregelmäßig eingeschaltet)
-      Task Scheduler: nach Anmeldung/Start und regelmäßig
-      restic copy -> separates verschlüsseltes Repository (längere Historie)
-      optional Backrest -> lokale Weboberfläche für externe Kopie
+    Windows home workstation (not always online)
+      Task Scheduler: after login/startup and regularly while online
+      restic copy -> separate encrypted repository (longer history)
+      optional Backrest -> local web interface for external copies
 
-Kein am Heimrechner veröffentlichter SSH-Port. Kein neues NAS oder Cloud-Speicher erforderlich. Linux-Dateinamen und Metadaten verbleiben im Restic-Repository; nicht auf NTFS als einzelne Weltdaten entpacken.
+No SSH port is exposed on the home workstation. No new NAS or cloud storage is required. Linux file names and metadata remain within the Restic repository; do not extract individual world files to NTFS.
 
-## Datenauswahl und Konsistenz
+## Data selection and consistency
 
-- Minecraft/GTNH/ATM10: Welten, Spielerstände, Dimensionen, Mods und Konfigurationen (die tatsächlich für den Restore erforderlich sind); laufende Welten mit Save-/Flush-Hook oder kurzem geplanten Stopp konsistent sichern. Keine Minecraft-Regionsdateien ausschließen.
-- Factorio und 7 Days to Die: Spielstände und benötigte Konfigurationen; konsistenter Spiel-Save vor der Sicherung.
-- CouchDB/Obsidian: konsistentes Backup des Daten- und Konfigurationsbestands, zunächst geplantes kurzes Stoppen oder getestete Replikations-/Exportstrategie.
-- Panel/MariaDB: logischer Datenbank-Dump, Anwendungs-/Nutzerkonfiguration; Dump-Fehler bricht Backup ab.
-- Traefik: persistente ACME-Datei (0600), Konfigurationen und die tatsächlich benötigten PROD-Env-Dateien/Secrets. Backup-Repository ist verschlüsselt, nicht Git.
-- Beszel: persistente Hub-Daten und Konfiguration einschließlich Auth-Konfiguration, konsistentes Backup (nicht unkoordiniert eine aktive SQLite-Datei kopieren).
-- Regenerierbare BlueMap-Webmaps, DistantHorizons-LOD-Daten, Logs, Download-/Build-Caches erst nach dienstbezogener Prüfung ausschließen. Keine pauschalen Löschmuster und keine rekursiven Docker-Volume-Prunes.
+- Minecraft/GTNH/ATM10: worlds, player saves, dimensions, mods, and configuration actually required for restoration; use a save/flush hook or a brief scheduled shutdown to back up running worlds consistently. Do not exclude Minecraft region files.
+- Factorio and 7 Days to Die: game saves and required configuration; create a consistent game save before backup.
+- CouchDB/Obsidian: consistent backup of data and configuration, initially using a brief scheduled shutdown or tested replication/export strategy.
+- Panel/MariaDB: logical database dump, application and user configuration; a dump failure aborts the backup.
+- Traefik: persistent ACME file (0600), configuration, and required PROD environment files/secrets. Store them in an encrypted backup repository, not Git.
+- Beszel: persistent hub data and configuration including authentication; use a consistent backup (do not copy an active SQLite file without coordination).
+- Exclude regenerable BlueMap web maps, Distant Horizons LOD data, logs, and download/build caches only after service-specific verification. No blanket deletion patterns or recursive Docker volume pruning.
 
-## Ablauf
+## Workflow
 
-1. Server: Restic aus vertrauenswuerdiger Quelle installieren, dediziertes verschluesseltes Repository verwenden. Private Dienste taeglich, Gameserver alle 3 Stunden ueber Backrest-Hooks nach erfolgreichem Integrationstest sichern. Timer Persistent=true, einzelne Ausführung durch Lock verhindern, Wiederherstellbarkeit und freie Kapazität überwachen.
-2. Externe Kopie: eine Windows-Aufgabe startet nach Anmeldung bzw. beim eingeschalteten Rechner regelmäßig; bei fehlender Verbindung später wiederholen. Keine parallelen Kopierjobs. Nutzung eines eigenen SSH-Keys (strict host key checking) und eines auf das Restic-Repository eingeschränkten SFTP-Kontos, kein Shell-/Docker-/Root-Zugang. Restic benötigt je nach Kopiermodus Repository-Locks: Schreibrecht ausschließlich dort, wo technisch nötig, nicht für Backup-Payload oder Löschungen. Prune und Copy dürfen nicht gleichzeitig laufen.
-3. Externes Repository getrennt initialisieren mit gleichen Chunker-Parametern (restic init --from-repo ... --copy-chunker-params). restic copy --from-repo ... --from-password-file ... kopiert Snapshots; die Passwörter werden in separaten, ACL-/Dateirechte-geschützten Dateien gehalten, nicht Git/Logs/Commandline. Nach einem erfolgreichen Copy Snapshots und Repository prüfen; Erfolg und Zeitpunkt lokal protokollieren.
-4. Backrest wie besprochen dauerhaft auf dem Server, nur im privaten Admin-Bereich (VPN/SSH-Tunnel oder explizit abgesicherter Reverse-Proxy). Optional zusätzlich lokal auf dem Heimrechner an Loopback (9898) für externe Repositories. Importiert das Restic-Repository; Snapshots ansehen, Restore anstoßen, Status und Checks prüfen. Nur ein Scheduler je Backup, keine konkurrierende Prune-Automatik. Kein Freundeszugriff auf Backrest oder das Restic-Repository.
-5. Regelmäßige Restore-Stichprobe auf separatem Ziel, einmal pro Monat oder nach größerem Modpack-/DB-Update. Restic-Passwörter separat offline sicher aufbewahren. Nicht die einzige Kopie auf ein dauerhaft verbundenes externes Dateisystem verlassen.
+1. Server: install Restic from a trusted source and use a dedicated encrypted repository. Back up private services daily and game servers every three hours via Backrest hooks after a successful integration test. Use Persistent=true for the timer, a lock to prevent overlapping runs, and monitor recoverability and free capacity.
+2. External copy: a Windows scheduled task starts after login or on a regular schedule while the workstation is on; retry later if the connection is unavailable. No parallel copy jobs. Use a dedicated SSH key (strict host key checking) and an SFTP account restricted to the Restic repository, without shell, Docker, or root access. Restic may require repository locks depending on copy mode: grant write access only where technically necessary, not for backup payload or deletion. Pruning and copying must not run concurrently.
+3. Initialize the separate external repository with identical chunker parameters (restic init --from-repo ... --copy-chunker-params). Copy snapshots using restic copy --from-repo ... --from-password-file ...; passwords are stored in separate ACL/file-permission-protected files, not Git, logs, or command lines. After a successful copy, check snapshots and repository integrity; log the result and timestamp locally.
+4. Backrest runs on the server in a private admin area only (VPN/SSH tunnel or an explicitly secured reverse proxy). Optionally run it locally on the workstation on loopback (9898) for external repositories. Import the Restic repository to view snapshots, initiate restores, and review status and checks. Use only one scheduler per backup, with no competing automated pruning. Do not grant friends access to Backrest or the Restic repository.
+5. Periodically test a sample restore into a separate destination, monthly or after a major modpack/database update. Keep Restic passwords securely offline and separately. Do not rely on a permanently attached external filesystem for the only copy.
 
-## Vorläufige Retention und Alarme
+## Preliminary retention and alerts
 
-- Server: Gameserver alle 3 Stunden, maximal 4 erfolgreiche Snapshots je Service/Plan (ca. 9 Stunden Rueckblick bei durchgehendem Betrieb). Private Dienste weiterhin taeglich. Keine automatische Prune-Aktivierung bis Copy und Restore erfolgreich getestet wurden.
-- Lokal: 7 tägliche, 4 wöchentliche, 3 monatliche Stände, sofern Kapazität reicht. Unabhängige Retention, nicht vom Löschen auf dem Server abhängig.
-- Warnen bei fehlgeschlagenem Backup, zuletzt erfolgreicher externer Kopie >72h, Repository-Fehlern und knappem Speicher (>80% belegt). Warnung außerhalb des Server-Hosts zustellen oder beim nächsten Start auswerten. Während der Heimrechner aus ist, bleibt nur das lokale Server-Backup als temporärer Schutz; ein Serverausfall kann seit dem letzten externen Copy entstandene Daten vernichten.
+- Server: game servers every three hours, keeping at most four successful snapshots per service/plan (approximately nine hours of history during continuous operation). Private services remain daily. Do not enable automatic pruning until external copy and restoration have been tested successfully.
+- Local: seven daily, four weekly, and three monthly snapshots if capacity permits. Use independent retention, not deletion tied to the server's policy.
+- Alert on backup failures, last successful external copy older than 72 hours, repository errors, and low disk space (>80% used). Deliver warnings outside the server host or review them on the next startup. While the workstation is offline, the local server backup is the only temporary protection; a server failure can destroy data created since the last external copy.
 
-## Betrieb und Wartung
+## Operations and maintenance
 
-- Täglich automatisch: Security-Updates (Ansible bereits vorbereitet), private Backups, Zertifikats-Renewal (Traefik), Beszel-Ressourcenüberwachung. Gameserver-Backups alle drei Stunden.
-- Wöchentlich: Backup-Status, Speicher, Image-Updates und ausstehende Neustarts ansehen.
-- Monatlich: DEV/Test vor PROD-Image-Updates, Restore-Stichprobe, gezielte Cache-/Image-Bereinigung.
-- Vierteljährlich: SSH-Keys, Firewall und Dienstberechtigungen prüfen; überflüssige Dienste aus dem aktiven Stack nehmen.
+- Daily (automatic): security updates (Ansible already prepared), private backups, certificate renewal (Traefik), and Beszel resource monitoring. Game server backups every three hours.
+- Weekly: check backup status, storage, image updates, and pending reboots.
+- Monthly: test in DEV before updating PROD images, perform a sample restore, and selectively clean up caches and images.
+- Quarterly: review SSH keys, firewall rules, and service permissions; remove unnecessary services from the active stack.
 
-## Referenzen
+## References
 
-- [Restic: Kopieren zwischen Repositories](https://restic.readthedocs.io/en/stable/045_working_with_repos.html)
+- [Restic: copying snapshots between repositories](https://restic.readthedocs.io/en/stable/045_working_with_repos.html)
 - [Backrest](https://github.com/garethgeorge/backrest)
-- [Ubuntu: Sicherheitsupdates](https://documentation.ubuntu.com/security/security-updates/)
+- [Ubuntu: security updates](https://documentation.ubuntu.com/security/security-updates/)
 
-## Self-Service für Freunde (Architekturvorschlag)
+## Self-service for friends (architecture proposal)
 
-Das bisherige Smithers-Panel ist nicht nur ein ZIP-Verwalter: Der geprüfte ursprüngliche Code besitzt Discord-OAuth, Freigabe neuer Benutzer, Rollen und dienstbezogene Zuordnung, Audit, Containersteuerung, Logs, RCON und einen ZIP-Welt-Restore mit Fortschrittsanzeige. Die vorhandene Restore-Funktion hält den Container an, benennt die Welt um, entpackt und startet erneut. Im Fehlerfall fehlt eine vollständige Rückrollgarantie. Download ist in der betrachteten Backup-API nicht implementiert; "Backup laden" bedeutet im Bestand vor allem den Spielstand auf dem Server wiederherstellen.
+The existing Smithers Panel is more than a ZIP manager: the reviewed original code includes Discord OAuth, approval of new users, roles and service assignments, audit logging, container control, logs, RCON, and a ZIP world restore with progress reporting. The existing restore function stops the container, renames the world, extracts the archive, and restarts the server. It lacks a complete rollback guarantee on failure. Downloads are not implemented in the reviewed backup API; loading a backup in the existing implementation primarily means restoring a game save on the server.
 
-Vorschlag: Panel für explizit berechtigte Spieler behalten und die Backup-Engine auf Restic-Snapshots umstellen; Backrest bleibt für den Admin. Kein Zugriff für Freunde auf globale Repositories, Secrets, beliebige Dateipfade oder Backrest-Admin-API. Benutzerfreigabe nach stabiler Discord-ID, Berechtigung pro Gameserver; getrennte Rechte für Anzeigen, Download, Restore, Start/Stopp und Admin. Öffentliche HTTPS-Webseite nur für eingeschränkte Portaloperationen; kein allgemeiner VPN-/SSH-Zugang für Freunde nötig. Admin-Bereich separat privat absichern.
+Proposal: retain the panel for explicitly authorized players and move the backup engine to Restic snapshots; keep Backrest for administrators. Friends must not have access to global repositories, secrets, arbitrary file paths, or the Backrest admin API. Approve users by stable Discord ID and grant per-game-server permissions; separate permissions for viewing, downloading, restoring, starting/stopping, and administration. Expose a public HTTPS site only for restricted portal operations; friends do not require general VPN/SSH access. Secure the administrative area separately.
 
-Restore nur serverseitig aus einer zugelassenen Snapshot-ID und genau dem erlaubten Dienst: Lock pro Gameserver; Wiederherstellung in Staging, Prüfung der Weltstruktur, freien Kapazität und benötigten Eigentümer; kontrolliertes Stoppen, aktuelles Welt-Backup, atomarer Austausch auf demselben Dateisystem und überprüfter Start. Bei Fehlern vor erfolgreichem Commit vorherige Welt wiederherstellen und Zustand prüfen. Fortschritt als persistenter Job, unabhängig vom Browser-Disconnect. Kein Shell-Zugang oder frei wählbare Pfade. Falls Downloads gewünscht sind: kurzlebige, autorisierte Exportdateien nur der zugeordneten Welten, Größen-/Concurrency-Limit und Audit; keine automatische Veröffentlichung von Konfigurationen oder Datenbanksicherungen.
+Perform restores server-side using an authorized snapshot ID and exactly the permitted service: lock per game server, restore to staging, verify world structure, free capacity, and ownership requirements; stop in a controlled manner, back up the current world, perform an atomic swap on the same filesystem, and verify startup. If an error occurs before a successful commit, restore the previous world and verify its state. Track progress as a persistent job independent of browser disconnection. No shell access or arbitrary paths. If downloads are needed, provide short-lived, authorized exports of assigned worlds only, with size and concurrency limits and auditing; never automatically publish configuration or database backups.
 
-## Integrationsvertrag mit dem Panel (Arbeitsstand 2026-12-29)
+## Panel integration contract (2026-12-29)
 
-Der separate Feature-Branch des Panel-Projekts enthält bereits eine Restic-/Backrest-Integration. Die laufende Entwicklung ist nicht Teil dieses Repositories; vor Übernahme die finale Revision und Tests prüfen. Keine doppelte Backup-Engine bauen.
+The separate feature branch of the panel project already contains a Restic/Backrest integration. Ongoing development is not part of this repository; review the final revision and tests before importing it. Do not build a duplicate backup engine.
 
-- Games: eigenes verschlüsseltes Repository, Ziel /srv/restic/games; private Dienste in einem technisch getrennten Repository, das das Panel niemals mountet. Eigenständige Passwörter sicher offline aufbewahren. Panel: Repository read-only, nur dessen locks-Verzeichnis gezielt schreibbar; keine allgemeinen Host-Mounts zusätzlich freigeben.
-- Service-Zuordnung per stabiler Backrest-Plan-ID (Tag plan:<Plan-ID>) und geprüftem Snapshot-Pfad. Backrest und Panel müssen dieselben absoluten Gameserver-Datenpfade sehen. Für GTNH insbesondere tatsächliche Weltpfade und zusätzliche Weltmetadaten prüfen.
-- Backrest ausschließlich über Loopback/SSH-Tunnel; kein öffentlicher Traefik-Router. Hooks über internes Netzwerk mit eigenem Token, keine Docker-Socket-Freigabe an Backrest. Hook-Ende/Fehlerpfad und Sperren vor Aktivierung real testen.
-- Jan hat Gameserver-Backups alle 3 Stunden und maximal 4 Staende pro Plan auf dem VPS festgelegt. Externe Kopie mit eigener laengerer Retention. Private Dienste zunaechst taeglich. Keine automatische Loeschung, bevor der erste externe Copy und Restore verifiziert sind.
-- Backrest ist der einzige Scheduler für Gameserver nach einsatzbereiter, getesteter Hook-Integration. Bis dahin keine automatischen Live-Gameserver-Backups ohne geprüfte konsistente Sicherung. Private DB-/Datei-Backups separat konsistent erstellen; keine parallelen Jobs gegen dasselbe Repository.
-- Sync auf Papa Bär erst nach Einrichtung eigener eingeschränkter SFTP-Identität und getesteter Host-Key-Prüfung. Keine Secrets oder echte Repository-Konfiguration in Git.
+- Games: dedicated encrypted repository at /srv/restic/games; private services use a technically separate repository that the panel never mounts. Keep distinct passwords securely offline. Mount the games repository read-only in the panel, with write access only to its locks directory; do not expose additional general host mounts.
+- Service assignment uses a stable Backrest plan ID (tag plan:<Plan-ID>) and a verified snapshot path. Backrest and the panel must see the same absolute game server data paths. For GTNH, verify the actual world paths and additional world metadata.
+- Backrest exclusively via loopback/SSH tunnel; no public Traefik router. Hooks use an internal network and a dedicated token, with no Docker socket exposure to Backrest. Test hook completion, failure paths, and locks before activation.
+- Game server backups are scheduled every three hours with a maximum of four snapshots per plan on the VPS. External copies have their own longer retention policy. Private services are backed up daily initially. No automatic deletion until the first external copy and restore are verified.
+- Backrest is the only game server scheduler after the hook integration is ready and tested. Until then, no automated live game server backup without verified application consistency. Create separate consistent private DB/file backups; no parallel jobs against the same repository.
+- Synchronize to the home workstation only after configuring a dedicated restricted SFTP identity and testing host-key verification. No secrets or real repository configuration in Git.
 
 ## Compose module
 
@@ -95,4 +95,4 @@ For local repositories use /repos/games or /repos/private and separate password 
 
 Initial DEV/TEST/PROD central Compose config --quiet with both backup profiles passed; neither service starts without an explicit profile. Isolated smoke project under _archive: Restic 0.20.0 initialised two separate encrypted repositories; synthetic file backup and verified restore matched SHA-256, Backrest HTTP 200 on loopback; test containers stopped and test network removed. No production data was mounted, no schedule or retention enabled. Real Backrest plans, repository credentials, panel's hooks and Windows external-copy task remain to configure and test after server restore.
 
-**Environment change (2026-12-29):** TEST retired at Jan's request. DEV and PROD remain. Existing TEST configuration privately archived; no TEST data removed.
+**Environment change (2026-12-29):** TEST retired. DEV and PROD remain. Existing TEST configuration privately archived; no TEST data removed.

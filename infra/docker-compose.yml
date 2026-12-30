@@ -137,9 +137,9 @@ services:
     security_opt: [no-new-privileges:true]
     logging: *logs
 
-  # Infrastruktur-Runner vorgesehen, aber bewusst nicht aktiviert.
-  # Registrierung, Repository-Scope und Docker-Berechtigungen zuerst festlegen.
-  # Siehe runner/README.md; kein Runner-Token oder Docker-Socket automatisch übernehmen.
+  # Infrastructure runner planned, but intentionally disabled.
+  # Define registration, repository scope, and Docker permissions first.
+  # See runner/README.md; do not automatically import a runner token or Docker socket.
 
 networks:
   app-proxy:
