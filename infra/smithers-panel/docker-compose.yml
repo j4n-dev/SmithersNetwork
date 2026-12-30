@@ -1,5 +1,6 @@
 services:
   docker-socket-proxy:
+    profiles: [panel]
     image: ${SOCKET_PROXY_IMAGE}
     restart: unless-stopped
     environment:
@@ -18,6 +19,7 @@ services:
       options: {max-size: "10m", max-file: "3"}
 
   mariadb:
+    profiles: [panel]
     image: ${PANEL_DB_IMAGE}
     restart: unless-stopped
     environment:
@@ -37,8 +39,9 @@ services:
     logging: *logs
 
   backend:
+    profiles: [panel]
     build:
-      context: ./backend
+      context: "${PANEL_SOURCE_DIR:-./source}/backend"
       args:
         APP_UID: "${PANEL_UID}"
     restart: unless-stopped
@@ -71,7 +74,9 @@ services:
     logging: *logs
 
   frontend:
-    build: ./frontend
+    profiles: [panel]
+    build:
+      context: "${PANEL_SOURCE_DIR:-./source}/frontend"
     restart: unless-stopped
     depends_on: [backend]
     networks: [app-proxy, mc-panel-web]

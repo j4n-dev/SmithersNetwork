@@ -50,7 +50,7 @@ For password-based sudo, run passwd <admin> once in the existing root terminal. 
 
 ## Step 3: Firewall and hardening
 
-First verify the provider/upstream filter, especially Docker DNAT, and allow only the required ports. The default is SSH; allow web and game ports only when commissioning the corresponding services. Expected public PROD ports in the Compose model: TCP 80/443, 25567, 25569; UDP 34197; 7DTD TCP 26900 and UDP 26900–26902. Not all ports need to be open. DEV binds to loopback.
+First verify the provider/upstream filter, especially Docker DNAT, and allow only the required ports. The default is SSH; allow web and game ports only when commissioning the corresponding services. Derive the required public PROD ports and protocols from the current root and module Compose definitions, the corresponding environment values, and the commissioning plan. Not all configured ports need to be open. DEV binds to loopback. See the [service integration guide](../docs/adding-a-service.md) for the routing and firewall checklist.
 
 Set confirm_new_admin_login and confirm_container_firewall to true only after completing the corresponding checks. Then run from the controller:
 

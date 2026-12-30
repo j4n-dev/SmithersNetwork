@@ -7,10 +7,10 @@ Modular infrastructure for private game servers and small web services using Doc
 | Module | Responsibilities |
 | --- | --- |
 | [infra](infra/docker-compose.yml) | Traefik (reverse proxy), Beszel (monitoring), internal Docker API proxies |
-| [games](infra/games/) | Factorio and 7 Days to Die |
-| [minecraft](infra/minecraft/) | GregTech: New Horizons (GTNH) and All the Mods 10 (ATM10) |
-| [services](infra/services/) | Obsidian LiveSync / CouchDB |
-| [smithers-panel](infra/smithers-panel/) | Management interface, backend, MariaDB; dedicated Dockerfiles |
+| [games](infra/games/) | Non-Minecraft game servers |
+| [minecraft](infra/minecraft/) | Minecraft servers and modpacks |
+| [services](infra/services/) | General applications and supporting services |
+| [smithers-panel](infra/smithers-panel/) | Optional management portal integration; source maintained separately |
 | [runner](infra/runner/) | Reserved for an optional CI runner; inactive |
 | [backup](infra/backup/) | Restic and Backrest (optional); production backup jobs after restoration |
 
@@ -31,9 +31,7 @@ Modular infrastructure for private game servers and small web services using Doc
       smithers-panel/
         docker-compose.yml
         .env.*.example
-        backend/
-        frontend/
-        tests/
+        source/                    # local private checkout, never committed
       runner/
       backup/
       data/                        # Local only, never committed
@@ -60,7 +58,7 @@ Linux:
     docker compose --env-file .env.dev --profile "*" config --quiet
     docker compose --env-file .env.dev up -d
 
-Open https://panel.dev.localhost:8443, https://obsidian.dev.localhost:8443, or https://monitor.dev.localhost:8443 locally. DEV uses a self-signed certificate. Discord OAuth and the Beszel agent require additional configuration; the base stack runs without game servers.
+Open the configured DEV web hosts from the root and module environment files locally. DEV uses a self-signed certificate. Authentication and the monitoring agent may require additional setup. The base stack runs without optional game servers or the separately maintained panel.
 
 ## Environments
 
@@ -79,11 +77,15 @@ Each environment has its own root environment file and module-specific environme
 - [Security and deployment checklist](SECURITY.md): requirements before public production operation.
 - Module READMEs for [Traefik](infra/traefik/README.md), [Games](infra/games/README.md), [Minecraft](infra/minecraft/README.md), [Runner](infra/runner/README.md), and [Backup](infra/backup/README.md).
 - [Smithers MOTD](ansible/motd/README.md): optional SSH login dashboard.
+- [Adding a service](docs/adding-a-service.md): reusable architecture, routing, firewall, backup, testing, and deployment checklist.
+- [Agent instructions](AGENTS.md) and [Claude Code instructions](CLAUDE.md): shared engineering and safety conventions.
 
-Example: start an optional game server and stop it later:
+Example: list available services and profiles, then start or stop one selected service. Replace your-service with an actual service key:
 
-    docker compose --env-file .env.dev up -d gtnh
-    docker compose --env-file .env.dev stop gtnh
+    docker compose --env-file .env.dev --profile "*" config --services
+    docker compose --env-file .env.dev --profile "*" config --profiles
+    docker compose --env-file .env.dev up -d your-service
+    docker compose --env-file .env.dev stop your-service
 
 Do not start all large game servers simultaneously until resources and versions have been verified.
 
@@ -93,6 +95,6 @@ Use English for documentation, source code, comments, configuration examples, sc
 
 ## What must never be committed?
 
-Real .env files, actual deployment domains, credentials, game saves, persistent data, databases, certificates, backups, private inventories, and historical server data. Only scaffolding, project source code, templates, and general documentation are tracked. The .gitignore covers common paths; inspect the actual staged files before every commit. Never include real secrets in commit messages, issues, or screenshots.
+Real .env files, actual deployment domains, credentials, game saves, persistent data, databases, certificates, backups, private inventories, and historical server data. Only infrastructure scaffolding, infrastructure code, templates, and general documentation are tracked. Separately maintained application source stays in its own repository. The .gitignore covers common paths; inspect the actual staged files before every commit. Never include real secrets in commit messages, issues, or screenshots.
 
 This repository is a development and migration scaffold, not an unverified production-ready deployment release. Complete the checklist before starting production.

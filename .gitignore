@@ -46,3 +46,9 @@ _archive/
 /ansible/*.local.yaml
 /ansible/.vault-pass
 /ansible/.ansible/
+
+# Application source belongs to the separate private panel repository.
+/infra/smithers-panel/source/
+/infra/smithers-panel/backend/
+/infra/smithers-panel/frontend/
+/infra/smithers-panel/tests/

@@ -1,5 +1,7 @@
-# Non-Minecraft games
+# Non-Minecraft game servers
 
-Factorio and 7 Days to Die are independently opt-in. The original bind-mount layout is preserved under data/<environment>. Factorio 2.1.24: restore saves/config/mods. 7DTD: restore serverfiles, saves, LGSM config, log, backups. The pinned container digest is from Smithers; LinuxGSM stable does not guarantee a fixed game version. Do not start against old saves until the version is verified.
+This module contains game servers other than Minecraft. Each game is independently opt-in through its own Compose profile. The module Compose file and its DEV/PROD environment templates define the current service inventory, image and game versions, protocols, ports, credentials, and persistent bind mounts under data/<environment>/<service>/.
 
-For a fresh non-public DEV test world, copy config/factorio-dev-server-settings.json to data/dev/factorio/config/server-settings.json before the first Factorio start; never replace an existing config. The test on 29.12 used exactly this template.
+Verify game and container versions separately before opening an existing save. Pin versions where supported, preserve required server files, saves, mods and settings, and review upstream update behavior. A container digest does not necessarily pin game files downloaded by an installer at runtime. Use fresh disposable data in DEV, and never replace existing configuration with an example.
+
+See the [service integration guide](../../docs/adding-a-service.md) for adding a game, routing traffic, resource limits, maintenance, and backup requirements.

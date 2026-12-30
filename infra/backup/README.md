@@ -21,10 +21,10 @@ No SSH port is exposed on the home workstation. No new NAS or cloud storage is r
 
 ## Data selection and consistency
 
-- Minecraft/GTNH/ATM10: worlds, player saves, dimensions, mods, and configuration actually required for restoration; use a save/flush hook or a brief scheduled shutdown to back up running worlds consistently. Do not exclude Minecraft region files.
-- Factorio and 7 Days to Die: game saves and required configuration; create a consistent game save before backup.
-- CouchDB/Obsidian: consistent backup of data and configuration, initially using a brief scheduled shutdown or tested replication/export strategy.
-- Panel/MariaDB: logical database dump, application and user configuration; a dump failure aborts the backup.
+- Minecraft servers and modpacks: worlds, player saves, dimensions, mods, and configuration actually required for restoration; use a save/flush hook or a brief scheduled shutdown to back up running worlds consistently. Do not exclude Minecraft region files.
+- Non-Minecraft game servers: game saves and required configuration; create a consistent game save before backup.
+- General application databases and synchronization services: consistent backup of data and configuration, initially using a brief scheduled shutdown or tested replication/export strategy.
+- Panel and other relational databases: logical database dump, application and user configuration; a dump failure aborts the backup.
 - Traefik: persistent ACME file (0600), configuration, and required PROD environment files/secrets. Store them in an encrypted backup repository, not Git.
 - Beszel: persistent hub data and configuration including authentication; use a consistent backup (do not copy an active SQLite file without coordination).
 - Exclude regenerable BlueMap web maps, Distant Horizons LOD data, logs, and download/build caches only after service-specific verification. No blanket deletion patterns or recursive Docker volume pruning.
@@ -66,10 +66,10 @@ Perform restores server-side using an authorized snapshot ID and exactly the per
 
 ## Panel integration contract (2026-12-29)
 
-The separate feature branch of the panel project already contains a Restic/Backrest integration. Ongoing development is not part of this repository; review the final revision and tests before importing it. Do not build a duplicate backup engine.
+The separate panel project is developing a Restic/Backrest integration. Application source is not part of this repository; review the approved private checkout, final revision, and tests before adapting its infrastructure integration. Do not build a duplicate backup engine.
 
 - Games: dedicated encrypted repository at /srv/restic/games; private services use a technically separate repository that the panel never mounts. Keep distinct passwords securely offline. Mount the games repository read-only in the panel, with write access only to its locks directory; do not expose additional general host mounts.
-- Service assignment uses a stable Backrest plan ID (tag plan:<Plan-ID>) and a verified snapshot path. Backrest and the panel must see the same absolute game server data paths. For GTNH, verify the actual world paths and additional world metadata.
+- Service assignment uses a stable Backrest plan ID (tag plan:<Plan-ID>) and a verified snapshot path. Backrest and the panel must see the same absolute game server data paths. For each managed world, verify the actual world paths and additional world metadata.
 - Backrest exclusively via loopback/SSH tunnel; no public Traefik router. Hooks use an internal network and a dedicated token, with no Docker socket exposure to Backrest. Test hook completion, failure paths, and locks before activation.
 - Game server backups are scheduled every three hours with a maximum of four snapshots per plan on the VPS. External copies have their own longer retention policy. Private services are backed up daily initially. No automatic deletion until the first external copy and restore are verified.
 - Backrest is the only game server scheduler after the hook integration is ready and tested. Until then, no automated live game server backup without verified application consistency. Create separate consistent private DB/file backups; no parallel jobs against the same repository.

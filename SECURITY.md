@@ -4,8 +4,8 @@
 
 Store all real domains and credentials exclusively in ignored .env files. Examples:
 - Root: DASHBOARD_HOST, BESZEL_HOST, BESZEL_APP_URL.
-- services: OBSIDIAN_HOST.
-- smithers-panel: PANEL_HOST and DISCORD_REDIRECT_URI (must match the OAuth application exactly).
+- services: service-specific hostnames and application/database credentials.
+- smithers-panel: PANEL_HOST and DISCORD_REDIRECT_URI (must match the OAuth application exactly); keep private source-repository credentials outside the infrastructure repository.
 - traefik: ACME email and a DNS API token with the minimum required permissions.
 
 PROD web routes are disabled initially. Enable only deliberately configured routes. Docker API socket proxies, RCON, and databases must not be publicly accessible. A public GitHub repository does not authorize exposing production services.
