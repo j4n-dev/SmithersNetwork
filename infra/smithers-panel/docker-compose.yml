@@ -1,17 +1,45 @@
+# Portal integration. The application and socket allowlist come from a reviewed external checkout.
+# RESTIC_REPO_PATH has a default because Compose also resolves it while the panel profile is off.
+# A missing repository still stops the panel: its bind mounts never create host paths.
+x-panel-build: &panel-build
+  context: "${PANEL_SOURCE_DIR:-./source}/backend"
+  args:
+    APP_UID: "${PANEL_UID:-1500}"
+    APP_GID: "${PANEL_GID:-1500}"
+
+x-panel-common: &panel-common
+  DB_HOST: mariadb
+  DB_PORT: "3306"
+  DB_NAME: "${DB_NAME}"
+  DB_USER: "${DB_USER}"
+  DB_PASSWORD: "${DB_PASSWORD:-}"
+  JWT_SECRET: "${JWT_SECRET:-}"
+  SOCKET_PROXY_HOST: docker-socket-proxy
+  SOCKET_PROXY_PORT: "2375"
+  SMITHERS_COMPOSE_PROJECT: smithers-${ENVIRONMENT}
+  DATA_PATH_ROOTS: /gameservers
+  RESTIC_REPOSITORY: /repo
+  RESTIC_PASSWORD_FILE: /run/secrets/restic_password
+  RESTIC_CACHE_DIR: /cache
+  EXPORT_DIR: /exports
+  EXPORT_MAX_BYTES: "${EXPORT_MAX_BYTES:-}"
+  EXPORT_TTL_MINUTES: "${EXPORT_TTL_MINUTES:-}"
+  DISK_RESERVE_BYTES: "${DISK_RESERVE_BYTES:-}"
+
 services:
   docker-socket-proxy:
+    labels:
+      smithers.panel.internal: "true"
     profiles: [panel]
     image: ${SOCKET_PROXY_IMAGE}
     restart: unless-stopped
+    command: ["haproxy", "-f", "/usr/local/etc/haproxy/panel.cfg"]
     environment:
-      CONTAINERS: "1"
-      PING: "1"
-      VERSION: "1"
-      POST: "0"
-      ALLOW_START: "1"
-      ALLOW_RESTARTS: "1"
+      SMITHERS_COMPOSE_PROJECT: smithers-${ENVIRONMENT}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - "${PANEL_SOURCE_DIR:-./source}/ops/docker-socket-proxy/haproxy.cfg:/usr/local/etc/haproxy/panel.cfg:ro"
+      - "${PANEL_SOURCE_DIR:-./source}/ops/docker-socket-proxy/scope.lua:/usr/local/etc/haproxy/scope.lua:ro"
     networks: [mc-panel-internal]
     security_opt: [no-new-privileges:true]
     logging: &logs
@@ -19,6 +47,8 @@ services:
       options: {max-size: "10m", max-file: "3"}
 
   mariadb:
+    labels:
+      smithers.panel.internal: "true"
     profiles: [panel]
     image: ${PANEL_DB_IMAGE}
     restart: unless-stopped
@@ -39,37 +69,142 @@ services:
     logging: *logs
 
   backend:
+    labels:
+      smithers.panel.internal: "true"
     profiles: [panel]
-    build:
-      context: "${PANEL_SOURCE_DIR:-./source}/backend"
-      args:
-        APP_UID: "${PANEL_UID}"
+    build: *panel-build
+    user: "${PANEL_UID:-1500}:${PANEL_GID:-1500}"
     restart: unless-stopped
+    stop_grace_period: 60s
     environment:
-      DB_HOST: mariadb
-      DB_PORT: "3306"
-      DB_NAME: "${DB_NAME}"
-      DB_USER: "${DB_USER}"
-      DB_PASSWORD: "${DB_PASSWORD:-}"
-      JWT_SECRET: "${JWT_SECRET:-}"
+      <<: *panel-common
+      PANEL_ROLE: web
       JWT_EXPIRY_MINUTES: "${JWT_EXPIRY_MINUTES}"
       DISCORD_CLIENT_ID: "${DISCORD_CLIENT_ID:-}"
       DISCORD_CLIENT_SECRET: "${DISCORD_CLIENT_SECRET:-}"
       DISCORD_REDIRECT_URI: "${DISCORD_REDIRECT_URI}"
       DEFAULT_ADMIN_DISCORD_ID: "${DEFAULT_ADMIN_DISCORD_ID:-}"
-      SOCKET_PROXY_HOST: docker-socket-proxy
-      SOCKET_PROXY_PORT: "2375"
-      SMITHERS_COMPOSE_PROJECT: smithers-${ENVIRONMENT}
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-panel-frontend}"
+      BACKUP_HOOK_TOKEN: "${BACKUP_HOOK_TOKEN:-}"
+      FILES_DIR: /files
+      FILES_MAX_FILE_BYTES: "${FILES_MAX_FILE_BYTES:-10737418240}"
+      FILES_MAX_TOTAL_BYTES: "${FILES_MAX_TOTAL_BYTES:-53687091200}"
+      FILES_TRASH_DAYS: "${FILES_TRASH_DAYS:-30}"
+      TRAEFIK_ROUTES_TOKEN: "${TRAEFIK_ROUTES_TOKEN:-}"
+      PAGES_ALLOWED_DOMAINS: "${PAGES_ALLOWED_DOMAINS:-}"
+      PAGES_RESERVED_HOSTS: "${PAGES_RESERVED_HOSTS:-}"
+      PAGES_URL: http://panel-frontend:8082
+      PAGES_ENTRYPOINT: websecure
     volumes:
-      # Preserve the container-side legacy paths used by the panel's stored service config.
-      - ../minecraft/data/${ENVIRONMENT}/gtnh/data:/home/minecraft/SmithersNetwork/data/gtnh/data:rw
-      - ../minecraft/data/${ENVIRONMENT}/atm10/data:/home/minecraft/SmithersNetwork/data/atm10/data:rw
+      - type: bind
+        source: ./data/${ENVIRONMENT}/files
+        target: /files
+        bind: {create_host_path: false}
+      - panel-exports:/exports
+      - panel-restic-cache:/cache
+      - type: bind
+        source: "${RESTIC_REPO_PATH:-../backup/data/${ENVIRONMENT}/repositories/games}"
+        target: /repo
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: "${RESTIC_REPO_PATH:-../backup/data/${ENVIRONMENT}/repositories/games}/locks"
+        target: /repo/locks
+        bind: {create_host_path: false}
+      - type: bind
+        source: "${RESTIC_PASSWORD_PATH:-../backup/data/${ENVIRONMENT}/secrets/games-password}"
+        target: /run/secrets/restic_password
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../minecraft/data/${ENVIRONMENT}/gtnh/data
+        target: /gameservers/gtnh
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../minecraft/data/${ENVIRONMENT}/atm10/data
+        target: /gameservers/atm10
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../games/data/${ENVIRONMENT}/factorio
+        target: /gameservers/factorio
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../games/data/${ENVIRONMENT}/7dtd
+        target: /gameservers/7dtd
+        read_only: true
+        bind: {create_host_path: false}
     depends_on:
       docker-socket-proxy:
         condition: service_started
       mariadb:
         condition: service_healthy
-    networks: [mc-panel-web, mc-panel-internal, mc-panel-egress, minecraft-control]
+    networks: [mc-panel-web, mc-panel-internal, mc-panel-egress, minecraft-control, mc-panel-backup]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *logs
+
+  backend-worker:
+    labels:
+      smithers.panel.internal: "true"
+    profiles: [panel]
+    build: *panel-build
+    user: "0:0"
+    group_add: ["${PANEL_GID:-1500}"]
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      <<: *panel-common
+      PANEL_ROLE: worker
+      PANEL_GID: "${PANEL_GID:-1500}"
+    volumes:
+      - panel-exports:/exports
+      - panel-restic-cache:/cache
+      - type: bind
+        source: "${RESTIC_REPO_PATH:-../backup/data/${ENVIRONMENT}/repositories/games}"
+        target: /repo
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: "${RESTIC_REPO_PATH:-../backup/data/${ENVIRONMENT}/repositories/games}/locks"
+        target: /repo/locks
+        bind: {create_host_path: false}
+      - type: bind
+        source: "${RESTIC_PASSWORD_PATH:-../backup/data/${ENVIRONMENT}/secrets/games-password}"
+        target: /run/secrets/restic_password
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../minecraft/data/${ENVIRONMENT}/gtnh/data
+        target: /gameservers/gtnh
+        read_only: false
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../minecraft/data/${ENVIRONMENT}/atm10/data
+        target: /gameservers/atm10
+        read_only: false
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../games/data/${ENVIRONMENT}/factorio
+        target: /gameservers/factorio
+        read_only: false
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../games/data/${ENVIRONMENT}/7dtd
+        target: /gameservers/7dtd
+        read_only: false
+        bind: {create_host_path: false}
+    depends_on:
+      docker-socket-proxy:
+        condition: service_started
+      mariadb:
+        condition: service_healthy
+    networks: [mc-panel-internal, minecraft-control]
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, KILL]
     security_opt: [no-new-privileges:true]
     logging: *logs
 
@@ -79,8 +214,13 @@ services:
       context: "${PANEL_SOURCE_DIR:-./source}/frontend"
     restart: unless-stopped
     depends_on: [backend]
-    networks: [app-proxy, mc-panel-web]
+    networks:
+      app-proxy:
+        aliases: [panel-frontend]
+      mc-panel-web:
+        aliases: [panel-frontend]
     labels:
+      smithers.panel.internal: "true"
       traefik.enable: "${PANEL_ROUTE_ENABLED:-false}"
       traefik.docker.network: smithers-${ENVIRONMENT}-web
       traefik.http.routers.mc-panel.rule: "Host(`${PANEL_HOST}`)"
@@ -103,6 +243,11 @@ networks:
   minecraft-control:
     name: smithers-${ENVIRONMENT}-minecraft-control
     internal: true
+  mc-panel-backup:
+    name: smithers-${ENVIRONMENT}-panel-backup
+    internal: true
 
 volumes:
   mariadb-data:
+  panel-exports:
+  panel-restic-cache:

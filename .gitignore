@@ -2,11 +2,18 @@
 **/.env
 **/.env.*
 !**/.env.*.example
+**/secrets/
 **/*.pem
 **/*.key
 **/*.pfx
 **/*.p12
 **/*.kdbx
+**/*.ppk
+**/id_rsa*
+**/id_ecdsa*
+**/id_ed25519*
+**/*deploy[-_]key*
+**/.vault-pass*
 **/acme.json
 
 # Persistent service data, worlds, database files and backup archives
@@ -22,11 +29,15 @@ _archive/
 *.rar
 *.partial
 *.sql
-*.sql.gz
+*.sql.*
 *.sqlite
 *.sqlite3
 *.db
 *.dump
+*.dump.*
+*.mca
+level.dat*
+*.log
 
 # Generated build/dependency artifacts
 **/node_modules/
@@ -35,20 +46,49 @@ _archive/
 **/obj/
 **/.vs/
 
-# Private local inventories, migration records and test evidence
-/Server-Inventur.md
-/Service-Katalog.md
-/Migrationsplan.md
-/infra/VALIDATION.md
+# Private notes, inventories, migration records and test evidence.
+# Only the listed documents are tracked; add an exception for each new public one.
+/*.md
+!/README.md
+!/SECURITY.md
+!/AGENTS.md
+!/CLAUDE.md
+!/CONTRIBUTING.md
+!/CODE_OF_CONDUCT.md
+!/CHANGELOG.md
+/infra/*.md
+!/infra/README.md
+
+# Local tool settings and Compose overrides
+.claude/settings.local.json
+CLAUDE.local.md
+**/docker-compose.override.yml
+**/docker-compose.override.yaml
+**/compose.override.yml
+**/compose.override.yaml
 
 # Local Ansible inventory, configuration and vaulted data
 /ansible/*.local.yml
 /ansible/*.local.yaml
-/ansible/.vault-pass
+/ansible/inventory*
+!/ansible/inventory.example.yml
+/ansible/vars*
+!/ansible/vars.example.yml
+/ansible/host_vars/
+/ansible/group_vars/
+/ansible/collections/
 /ansible/.ansible/
 
-# Application source belongs to the separate private panel repository.
-/infra/smithers-panel/source/
-/infra/smithers-panel/backend/
-/infra/smithers-panel/frontend/
-/infra/smithers-panel/tests/
+# Populated Backrest configuration and plans
+/infra/backup/*.json
+!/infra/backup/*.example.json
+
+# Runner registration files
+/infra/runner/*
+!/infra/runner/README.md
+
+# The panel application belongs to its own repository. Only the integration files are tracked here.
+/infra/smithers-panel/*
+!/infra/smithers-panel/README.md
+!/infra/smithers-panel/docker-compose.yml
+!/infra/smithers-panel/.env.*.example

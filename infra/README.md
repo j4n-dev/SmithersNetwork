@@ -6,6 +6,13 @@ Working directory: the infra directory in the checkout. Docker Compose with incl
 
 Windows: run .\Initialize-Env.ps1 -Environment dev. Linux: run bash ./init-env.sh prod (or dev). The scripts copy only missing environment files and generate local random values for DEV. Existing files are never overwritten. Real hosts and secrets belong in locally ignored files, not .example templates. In PROD, only enable web routes after configuring DNS, TLS, and authentication.
 
+Then check the base stack and each profile you intend to start (Linux or Git Bash). Replace your-profile with an actual profile, or use all:
+
+    bash ./check-env.sh prod
+    bash ./check-env.sh prod your-profile
+
+The preflight is read-only. It names missing keys and paths, never prints values, and exits with status 1 if something required is missing. Compose validation does not do this: it accepts blank secrets. Profiles listed in COMPOSE_PROFILES in the root environment file are included automatically.
+
 ## Commands
 
 Use the current Compose configuration as the service inventory. Replace your-service and your-profile with actual keys listed by these commands:
@@ -22,7 +29,36 @@ Use the current Compose configuration as the service inventory. Replace your-ser
 
 Use .env.dev or .env.prod as appropriate on the corresponding host. Do not set conflicting COMPOSE_PROJECT_NAME or ENVIRONMENT shell variables because they can override the root environment files. DEV and PROD must never share project names or bind-mount paths. **Do not run down -v** when persistent data is present.
 
-The base stack includes the shared proxy, monitoring hub, and applications declared without profiles. Game servers, monitoring agents, the separately maintained panel, and backup administration are optional. A reserved runner is not an active service. The current service and profile lists are derived from Compose rather than duplicated in this document.
+The base stack includes the shared proxy, monitoring hub, and applications declared without profiles. An application can also have a replica setting in its module environment file: 0 leaves it off, 1 starts it with the base stack. Game servers, monitoring agents, the separately maintained panel, and backup administration are optional. A reserved runner is not an active service.
+
+## First PROD start
+
+1. Initialize PROD, fill in only the values you need, and run the preflight.
+2. Keep HOST_BIND=127.0.0.1 and start the base stack. Verify it locally or through an SSH tunnel.
+3. Configure DNS and TLS, then enable individual web routes.
+4. Verify the provider and Docker-aware host filters for IPv4 and IPv6. HOST_BIND applies to every proxy port, including the ports of games that are not running.
+5. Set HOST_BIND=0.0.0.0 (or a specific address), rerun the preflight, and apply it with up -d. Test the ports from outside, including the ones that must stay closed.
+
+Monitoring and backup administration always bind to loopback, regardless of HOST_BIND.
+
+## Upgrading an existing checkout
+
+Environment files are never rewritten, so existing settings such as HOST_BIND keep their values. Missing newer keys keep the earlier behavior:
+
+| Key | If the key is missing |
+| --- | --- |
+| MINECRAFT_EULA | The earlier acceptance continues to apply. Add the key to make it explicit. |
+| *_ENABLE_WHITELIST | The image default applies; without listed players the server may be open. |
+| OBSIDIAN_REPLICAS | The service continues to start with the base stack. |
+| RESTIC_REPO_PATH | The default repository below backup/data is used. The panel does not start if it is missing. |
+
+Three changes apply regardless of the environment files:
+
+- The public Beszel route no longer serves the superuser interface or its login API. Use the loopback port through an SSH tunnel.
+- The backup services no longer create missing repository, staging, or secret directories. Create them deliberately; see the [backup guide](backup/README.md).
+- Backrest sees game data at /gameservers/<service>. Adjust existing plans that still use an earlier container path.
+
+Compare your local files with the current templates, run the preflight, and review the planned changes before applying an update.
 
 ## Modules
 
@@ -30,7 +66,7 @@ The base stack includes the shared proxy, monitoring hub, and applications decla
 - [Minecraft](minecraft/README.md): Minecraft servers and modpacks.
 - [Services](services/README.md): general applications and supporting services.
 - [Traefik](traefik/README.md): proxy static configuration and TLS.
-- [Smithers Panel](smithers-panel/README.md): optional portal integration with a separate private application checkout.
+- [Smithers Panel](smithers-panel/README.md): optional portal integration with an external application checkout.
 - [Backup](backup/README.md): Restic/Backrest backup infrastructure.
 - [Runner](runner/README.md): reserved runner integration.
 
@@ -43,10 +79,11 @@ Before adding or exposing a service, follow the [service integration guide](../d
 ## Before the first startup
 
 - Use local DEV configuration and test data for development; never import live secrets or worlds. Real .env.* files are ignored, and .example files contain no generated secrets.
+- Put values containing a dollar sign, such as password hashes and some API keys, in single quotes. Compose otherwise treats the dollar sign as a variable reference.
 - Configure authentication and access per service using its environment file. If restoring an encrypted database or existing application state, retain the original encryption key or perform the required migration; never assume freshly generated credentials can unlock existing encrypted fields.
 - Panel: provision the approved external source checkout and review its compatibility with this module. Configure the separate Discord OAuth callback, database and JWT settings, and service permissions before activating the optional panel profile. See its [module documentation](smithers-panel/README.md).
-- Monitoring: set up the hub account and agent credentials if the agent is needed. The hub and agent use a project-specific socket volume; the agent uses a private Docker API proxy. Under Docker Desktop, host metrics mainly describe the Linux VM, not all physical Windows resources; container metrics are the primary DEV test.
-- Games: verify server and modpack versions, installer/API credentials where applicable, save formats, player/operator lists, memory and disk requirements. Use explicit profiles, not --profile "*" with up. Keep RCON private.
+- Monitoring: set up the hub account and agent credentials if the agent is needed. Automatic account creation and sharing all systems with all users are off by default; password login stays available. The hub and agent use a project-specific socket volume; the agent uses a private Docker API proxy. Under Docker Desktop, host metrics mainly describe the Linux VM, not all physical Windows resources; container metrics are the primary DEV test.
+- Games: accept required license terms yourself, and verify server and modpack versions, installer/API credentials where applicable, save formats, player/operator lists, memory and disk requirements. Use explicit profiles, not --profile "*" with up. Keep RCON private.
 - In PROD, populate only the required genuine local values (ACME email and scoped DNS token, service credentials, DB/JWT/OAuth/RCON or installer keys where applicable). Check data ACLs, DNS, backup/recovery, firewall and health checks; enable public routes deliberately.
 
 ## Data paths and restoration
@@ -61,6 +98,16 @@ Use the actual bind mounts and named volumes in the service definitions. The gen
 
 See the [backup guide](backup/README.md) for retention, separate repositories, consistent restores, and external copies.
 
+## Image versions and pinning
+
+The environment templates select image versions. A tag can be rebuilt upstream, so only a digest identifies one exact image. Some templates use a digest; others still use a tag. When maintaining a deployment:
+
+1. Read the upstream release notes and test the update in DEV with a current backup.
+2. Look up the digest of the tested tag with docker buildx imagetools inspect <image>:<tag>.
+3. Set <image>:<tag>@sha256:<digest> in the local environment file.
+
+Do not combine an image update with a game or modpack version change. An image digest does not pin game files or mods that are downloaded at startup.
+
 ## Validation
 
 After initializing both environments on Windows:
@@ -74,4 +121,4 @@ On Linux:
       docker compose --env-file ".env.$env" --profile "*" config --quiet || break
     done
 
-These tests validate Compose configuration only, not production operation. An external source checkout is required to build the optional panel, so review and test that separately when it is available. Before deployment, see the [security and deployment checklist](../SECURITY.md). For new services, follow [the integration guide](../docs/adding-a-service.md).
+These tests validate Compose configuration only, not production operation. An external source checkout is required to build the optional panel, so review and test that separately when it is available. Repository changes can be checked with bash tests/offline.sh from the project root. Before deployment, see the [security checklist](../SECURITY.md). For new services, follow [the integration guide](../docs/adding-a-service.md).

@@ -2,6 +2,9 @@ services:
   obsidian-livesync:
     image: ${COUCHDB_IMAGE}
     restart: unless-stopped
+    # Replicas instead of a profile: env files that predate the key keep starting this service.
+    deploy:
+      replicas: ${OBSIDIAN_REPLICAS:-1}
     environment:
       TZ: Europe/Berlin
       COUCHDB_USER: "${COUCHDB_USER}"
@@ -11,6 +14,7 @@ services:
       - ./data/${ENVIRONMENT}/obsidian/config:/opt/couchdb/etc/local.d
     networks: [app-proxy]
     labels:
+      smithers.panel.internal: "true"
       traefik.enable: "${OBSIDIAN_ROUTE_ENABLED:-false}"
       traefik.docker.network: smithers-${ENVIRONMENT}-web
       traefik.http.routers.obsidian.rule: "Host(`${OBSIDIAN_HOST}`)"

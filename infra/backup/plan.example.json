@@ -1,0 +1,39 @@
+{
+  "id": "example",
+  "repo": "games",
+  "paths": [
+    "/gameservers/example"
+  ],
+  "excludes": [
+    "/gameservers/example/backups",
+    "/gameservers/example/logs",
+    ".panel-staging-*",
+    ".panel-previous"
+  ],
+  "schedule": {
+    "disabled": true
+  },
+  "retention": {
+    "policyKeepAll": true
+  },
+  "hooks": [
+    {
+      "conditions": [
+        "CONDITION_SNAPSHOT_START"
+      ],
+      "onError": "ON_ERROR_CANCEL",
+      "actionCommand": {
+        "command": "sh /hooks/panel-hook.sh start CONTAINER_NAME example"
+      }
+    },
+    {
+      "conditions": [
+        "CONDITION_SNAPSHOT_END"
+      ],
+      "onError": "ON_ERROR_IGNORE",
+      "actionCommand": {
+        "command": "sh /hooks/panel-hook.sh end CONTAINER_NAME example"
+      }
+    }
+  ]
+}

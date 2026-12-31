@@ -16,7 +16,7 @@ Read this file before changing the project. It applies to the entire repository.
 - infra/minecraft/: Minecraft servers and modpacks; each is opt-in.
 - infra/services/: general applications and supporting services.
 - infra/backup/: Restic/Backrest infrastructure, private repositories, and backup documentation.
-- infra/smithers-panel/: infrastructure integration only. The application's source is maintained separately in a private repository; never vendor or commit it here. The optional panel profile requires a reviewed local checkout.
+- infra/smithers-panel/: infrastructure integration only. The application's source is maintained in a separate repository; never vendor or commit it here. The optional panel profile requires a reviewed local checkout.
 - infra/runner/: reserved; do not enable a runner without a separate security decision.
 - ansible/: host bootstrap/hardening and optional MOTD; production deployment and restoration are separate.
 
@@ -26,7 +26,7 @@ Read this file before changing the project. It applies to the entire repository.
 2. Inspect the module Compose files, root Compose, both environment templates, and existing network definitions. Confirm actual upstream support, license, container image, version, protocols, ports, mount paths, UID/GID, and resource requirements. Prefer official upstream documentation; do not invent values.
 3. Propose the intended module, service/profile name, exposure model, data paths, backup plan, and necessary changes. Obtain approval for production deployment, network exposure, credentials, destructive migrations, or other consequential changes.
 4. Implement a minimal, reversible scaffold. Preserve the central include model, DEV/PROD separation, environment-specific paths, existing data, and least-privilege networks. Update all affected templates and relevant documentation.
-5. Validate both Compose configurations and test the new service in an isolated DEV environment with disposable data and loopback ports. Report exactly what was tested and what remains unverified. Never place production secrets or worlds into a test environment.
+5. Run bash tests/offline.sh, validate both Compose configurations, and test the new service in an isolated DEV environment with disposable data and loopback ports. Report exactly what was tested and what remains unverified. Never place production secrets or worlds into a test environment.
 6. Review the diff, stage only intended files, and verify that no credentials, private URLs/domains, backups, persistent data, application-source checkouts, or generated artifacts are staged. Use descriptive English commit messages. Do not push or deploy beyond the owner's authorization.
 
 ## Non-negotiable safeguards
@@ -39,4 +39,5 @@ Read this file before changing the project. It applies to the entire repository.
 - Never print rendered Compose configuration or secrets into public logs; use quiet validation and inspect specific non-sensitive fields.
 - The panel is not a general shell or filesystem service. Any new managed service must use explicit service-level access, tested authorization, and limited mounts. Do not broaden the panel's Docker API or filesystem access by default.
 - Keep game and private backups in separate encrypted Restic repositories. Do not enable pruning before external copies and a restore have been verified.
+- Keep new environments closed by default: loopback binding, web routes off, whitelist on, EULA blank. A key missing from an existing environment file must keep its earlier behavior.
 - Keep existing service definitions and private migration artifacts intact unless the owner explicitly requests a change. Prefer updating a single project-scoped source of truth over repeating service names in general documentation.

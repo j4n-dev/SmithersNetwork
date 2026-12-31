@@ -1,3 +1,6 @@
+# EULA: the templates leave MINECRAFT_EULA blank, so a new installation must accept it explicitly.
+# TRUE applies only to env files that predate the key, whose servers already ran with it accepted.
+# An absent *_ENABLE_WHITELIST key likewise keeps the previous image default.
 services:
   gtnh:
     image: ${GTNH_IMAGE}
@@ -7,7 +10,7 @@ services:
     tty: true
     stdin_open: true
     environment:
-      EULA: "TRUE"
+      EULA: "${MINECRAFT_EULA-TRUE}"
       TYPE: GTNH
       GTNH_PACK_VERSION: "${GTNH_PACK_VERSION}"
       MEMORY: "${GTNH_MEMORY}"
@@ -19,10 +22,11 @@ services:
         https://mediafilez.forgecdn.net/files/2214/959/MineMenu-1.7.10-1.2.0.B44-universal.jar
       DUMP_SERVER_PROPERTIES: "FALSE"
       CREATE_CONSOLE_IN_PIPE: "true"
+      ENABLE_WHITELIST: "${GTNH_ENABLE_WHITELIST:-}"
       WHITELIST: "${GTNH_WHITELIST:-}"
       OPS: "${GTNH_OPS:-}"
-      UID: "${MC_UID}"
-      GID: "${MC_GID}"
+      UID: "${GTNH_UID:-${MC_UID}}"
+      GID: "${GTNH_GID:-${MC_GID}}"
     volumes:
       - ./data/${ENVIRONMENT}/gtnh/data:/data
     networks: [minecraft-proxy, minecraft-control]
@@ -46,7 +50,7 @@ services:
     tty: true
     stdin_open: true
     environment:
-      EULA: "TRUE"
+      EULA: "${MINECRAFT_EULA-TRUE}"
       TYPE: AUTO_CURSEFORGE
       VERSION: "${ATM10_MC_VERSION}"
       NEOFORGE_VERSION: "${ATM10_NEOFORGE_VERSION}"
@@ -99,6 +103,7 @@ services:
       JVM_XX_OPTS: "-XX:+UseZGC -XX:+ZGenerational -XX:SoftMaxHeapSize=${ATM10_SOFT_HEAP} -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:+PerfDisableSharedMem -XX:+UseDynamicNumberOfGCThreads"
       RCON_PASSWORD: "${ATM10_RCON_PASSWORD:-}"
       OPS: "${ATM10_OPS:-}"
+      ENABLE_WHITELIST: "${ATM10_ENABLE_WHITELIST:-}"
       WHITELIST: "${ATM10_WHITELIST:-}"
       MOTD: "${ATM10_MOTD}"
       MAX_TICK_TIME: "-1"
@@ -108,8 +113,8 @@ services:
       SPAWN_PROTECTION: "0"
       VIEW_DISTANCE: "10"
       SIMULATION_DISTANCE: "8"
-      UID: "${MC_UID}"
-      GID: "${MC_GID}"
+      UID: "${ATM10_UID:-${MC_UID}}"
+      GID: "${ATM10_GID:-${MC_GID}}"
     volumes:
       - ./data/${ENVIRONMENT}/atm10/data:/data
       - ./data/${ENVIRONMENT}/atm10/extramods:/mods

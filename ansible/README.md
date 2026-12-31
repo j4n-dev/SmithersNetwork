@@ -1,6 +1,6 @@
 # Ansible – Linux host provisioning
 
-Goal: reproducibly prepare a fresh Ubuntu LTS host (22.04, 24.04, or 26.04, with 26.04 preferred following successful compatibility testing). The playbooks are documented and reviewable. Both passed syntax checks with Ansible Core 2.19.15; bootstrap and hardening also completed successfully in isolated Ubuntu 24.04.5 and Ubuntu 26.04 LTS VMs. Bootstrap and hardening were subsequently executed successfully on a fresh Ubuntu 26.04.1 LTS target host. Compose deployment and data restoration remain separate steps. These playbooks neither install game saves nor start the Compose stack.
+Goal: reproducibly prepare a fresh Ubuntu LTS host (22.04, 24.04, or 26.04). See [validation and limitations](#validation-and-limitations) for what has been tested. Compose deployment and data restoration remain separate steps. These playbooks neither install game saves nor start the Compose stack.
 
 ## Structure
 
@@ -12,7 +12,7 @@ Goal: reproducibly prepare a fresh Ubuntu LTS host (22.04, 24.04, or 26.04, with
 | roles/firewall | UFW; allow SSH before default deny |
 | roles/ssh_hardening | Key authentication; disable password and root login; validate sshd before reloading |
 | roles/docker_engine | Official APT repository, Docker Engine, Compose; only infra joins the Docker group |
-| roles/deployment | Project root and module directories; no data changes |
+| roles/deployment | Empty project root for the Git checkout; no data changes |
 | inventory.example.yml | Example host, no real addresses |
 | vars.example.yml | Example settings, no private keys |
 
@@ -68,25 +68,34 @@ The [Smithers MOTD](motd/) shows resources, containers, maintenance status, and 
 
 The personal admin remains the sole administrative SSH account. Infra owns the project at /home/infra/SmithersNetwork and belongs to the Docker group (effectively root-equivalent). Restrict access to trusted administrators. The prepared runner has no Docker permissions, no login, and is not registered. Never run public repository workflows on a privileged PROD runner.
 
-After verifying and restoring data separately, manage the desired Compose services explicitly:
+Clone the repository into the empty project root and check out the revision you reviewed. Change to / first, because infra cannot read the admin's home directory:
+
+    cd /
+    sudo -u infra -H git clone <repository-url> /home/infra/SmithersNetwork
+    sudo -u infra -H git -C /home/infra/SmithersNetwork checkout --detach <reviewed-commit>
+
+Git refuses to clone into a directory that already has content. If an earlier version of the hardening playbook created empty module directories there, remove only those. This command never deletes files or directories that contain files:
+
+    sudo -u infra -H find /home/infra/SmithersNetwork -mindepth 1 -type d -empty -delete
+
+Create the environment files, fill in the required values as infra, and run the preflight:
+
+    sudo -u infra -H bash /home/infra/SmithersNetwork/infra/init-env.sh prod
+    sudo -u infra -H bash /home/infra/SmithersNetwork/infra/check-env.sh prod
+
+After verifying and restoring data separately, start the base stack. New environments bind to loopback; follow [the first PROD start](../infra/README.md#first-prod-start) before publishing ports:
 
     sudo -u infra -H docker compose --project-directory /home/infra/SmithersNetwork/infra --env-file /home/infra/SmithersNetwork/infra/.env.prod up -d
 
-First prepare the Git checkout, real local environment files, private DNS/Cloudflare tokens, per-service data permissions/UIDs/GIDs, and verified restore archives. Existing Linux archives preserve UID/GID; never apply a blanket recursive chown to all data. Prefer logical MariaDB backup and restoration. Traefik handles Let's Encrypt / Cloudflare DNS-01 itself. Ansible contains no real certificates or credentials.
+Before starting further services, prepare private DNS/Cloudflare tokens, per-service data permissions/UIDs/GIDs, and verified restore archives. Existing Linux archives preserve UID/GID; never apply a blanket recursive chown to all data. Prefer logical MariaDB backup and restoration. Traefik handles Let's Encrypt / Cloudflare DNS-01 itself. Ansible contains no real certificates or credentials.
 
 ## Validation and limitations
 
-### Local VM test (2026-12-29)
+Both playbooks completed without failures in isolated Ubuntu 24.04 and 26.04 VMs, including a repeated hardening run. The 26.04 test used Ansible Core 2.20.12. The checks covered admin key login with sudo, rejected root and password SSH logins, UFW rules for SSH over IPv4 and IPv6, security update timers, Docker access for infra only, and project directory permissions. The deployment role was simplified after these runs, so repeat the test in a VM before relying on it. Ubuntu 22.04 is accepted by the playbooks but has no recorded test.
 
-On a fresh Ubuntu 24.04.5 LTS VM, bootstrap (11 tasks, 0 failures), hardening (34 tasks, 0 failures), and a second hardening run after reboot (33 tasks, 0 failures) completed successfully. Verified: new admin key login with sudo, rejected root SSH login, disabled SSH password authentication, active UFW with SSH rules for IPv4/IPv6, APT security timers, Docker Engine 29.10.2 and Compose 5.8.1, infra Docker access, isolated runner without Docker group membership, and project directory permissions of 0750. The second run still reported one directory task as changed; full zero-change idempotence was not established.
+The VMs used passwordless sudo and an isolated network. The tests do not cover your provider firewall, password-based sudo, DNS/TLS, deployment, or data restoration. Verify these on the target host.
 
-The test used passwordless sudo exclusively inside the lab VM and an isolated VM network boundary. This does not verify the actual provider firewall, production SSH keys, password-based sudo, DNS/TLS, or deployment/data restoration. These checks are required on the freshly installed target host.
-
-### Ubuntu 26.04 LTS compatibility test (2026-12-29)
-
-Isolated Ubuntu 26.04 LTS VM with Python 3.14.4 and Ansible Core 2.20.12. Bootstrap: 11 tasks, 5 changes, 0 failures; hardening: 34 tasks, 11 changes, 0 failures; repeat hardening run: 33 tasks, 0 changes, 0 failures. Verified the new admin key login with sudo, rejection of root SSH login, SSH without password/keyboard-interactive authentication, UFW (SSH IPv4/IPv6), active security update timers, Docker 29.10.2/Compose 5.8.1, infra Docker access, runner without Docker group membership, and project directories with mode 0750. The VM was subsequently shut down. Only the two operating-system version allowlists were taken from the tested copy. Ansible Core 2.19 does not support Python 3.14; use at least 2.20 for Ubuntu 26.04. Deprecation notices about automatically injected facts in Ansible 2.20 are warnings, not test failures; address them before moving to Ansible Core 2.24.
-
-The lab test does not establish that the real STRATO firewall, production credentials, password-based sudo, DNS/TLS, or actual data restoration work.
+Ansible Core 2.19 does not support Python 3.14; use at least 2.20 for Ubuntu 26.04. Deprecation notices about automatically injected facts in Ansible 2.20 are warnings; address them before moving to Ansible Core 2.24.
 
 Start with syntax checks only:
 

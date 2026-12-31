@@ -1,23 +1,17 @@
 ---
-- name: Create the project and module root directories
+# Create only the root: git clone refuses a directory that already has content.
+# The checkout provides the module directories. An existing checkout is left unchanged.
+- name: Create the project root directory
   ansible.builtin.file:
-    path: "{{ deployment_root }}{{ item }}"
+    path: "{{ deployment_root }}"
     state: directory
     owner: "{{ infra_user }}"
     group: "{{ infra_user }}"
     mode: '0750'
-  loop:
-    - ''
-    - /infra
-    - /infra/games
-    - /infra/minecraft
-    - /infra/services
-    - /infra/smithers-panel
-    - /infra/traefik
 
 # Important: actual service data directories are created during restoration.
 # Do not use recursive chown: verify numeric UID/GID from the archives and image requirements
 # before restoring data; the panel requires specific mounts.
 - name: Explain that data restoration is a separate step
   ansible.builtin.debug:
-    msg: "Project directories prepared. Handle Compose, local environment files, container UID/GID, data permissions, and restore separately."
+    msg: "Project root prepared. Clone a reviewed revision as infra, then handle local environment files, container UID/GID, data permissions, restore, and Compose separately."

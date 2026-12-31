@@ -28,17 +28,17 @@ Present the integration plan and call out missing information or changes to publ
 
 Work from the central infra directory. Keep Compose include paths and their module-specific environment files. Do not turn modules into independently deployed Compose projects.
 
-When adding a new module rather than a service to an existing module, add its include to infra/docker-compose.yml and update both environment initialization scripts (Initialize-Env.ps1 and init-env.sh). Add the module directory to the Ansible deployment role if required. Validate both environments. Do not introduce a third TEST environment.
+When adding a new module rather than a service to an existing module, add its include to infra/docker-compose.yml and update both environment initialization scripts (Initialize-Env.ps1 and init-env.sh). Add its required settings to check-env.sh. Validate both environments. Do not introduce a third TEST environment.
 
 ## 3. Compose and environment contract
 
-- Select a stable, lowercase, unique service key. For optional services (especially games), use a matching profile. Related dependencies must be available under the same profile or a compatible dependency model. Test that the default stack does not unexpectedly start optional services.
+- Select a stable, lowercase, unique service key. For optional services (especially games), use a matching profile. Related dependencies must be available under the same profile or a compatible dependency model. Test that the default stack does not unexpectedly start optional services. Do not add a profile to a service that existing deployments start by default, because a normal up would then skip it. Use a replica setting that defaults to 1 when the key is missing.
 - Use an explicit upstream image version or trusted immutable digest where possible. Pin game/modpack versions independently when a container image tag does not also pin installed game files. Do not silently upgrade existing worlds.
 - Set restart policy, graceful stop timeout, health checks where supported, bounded logging, and resource limits where appropriate. Account for other services and host headroom. Avoid privileged mode, host networking, and broad capabilities unless the verified requirement justifies them.
 - Use only the logical networks needed. Keep data paths relative to their included module, typically ./data/${ENVIRONMENT}/<service>/... . Do not reuse another service's mounts or hardcode Windows/production absolute paths. Named volumes must be project-scoped and documented.
 - Respect the upstream container's actual UID/GID and permissions. Do not apply a blanket recursive chown. Use read-only mounts where appropriate; prevent accidental creation of empty restore sources when reading existing data.
-- Reference service-specific configuration through the module's two local environment files. Put shared host bindings and published port variables in both root environment templates, since the central proxy and modules need them. New defaults must not override existing local settings.
-- Use .env.dev.example and .env.prod.example for public templates. DEV defaults bind to loopback and use fresh data. PROD examples use safe placeholder hosts and empty credentials, with public web routes disabled until deliberately activated. Never copy real values into templates.
+- Reference service-specific configuration through the module's two local environment files. Put shared host bindings and published port variables in both root environment templates, since the central proxy and modules need them. New defaults must not override existing local settings: existing environment files are never rewritten, so a missing new key must keep the earlier behavior. Do not use ${KEY:?...} for optional modules, because Compose also resolves it while their profile is off. Add required values to check-env.sh instead.
+- Use .env.dev.example and .env.prod.example for public templates. Both bind to loopback by default, and DEV uses fresh data. PROD examples use safe placeholder hosts and empty credentials, with public web routes disabled until deliberately activated. Leave license or EULA acceptance blank so that each user decides. Never copy real values into templates.
 - Do not make the entire project dependent on source code from a separate repository being available. Keep separately maintained components opt-in when an external source checkout is required.
 
 ## 4. Network and Traefik decision
@@ -122,7 +122,7 @@ For a service using direct publishing, use "${HOST_BIND}:${NEW_GAME_PORT}:<verif
 
 - Identify all irreplaceable state and a consistent backup method. If running game data needs a flush or stop, verify how to save, wait for the save to complete, and resume the server safely. Do not assume a crash-consistent copy is valid.
 - Add a narrowly scoped read-only source mount to Backrest when needed; avoid a broad directory mount. For private services use a consistent export/dump in private staging. Game data belongs to the games repository; private app/DB/config secrets belong to a separate encrypted repository.
-- Reuse the game's per-service backup plan and stable plan ID/tag if applicable. Target three-hour backups with four successful snapshots per plan on the VPS; keep longer independent external history as capacity permits. Use one scheduler. Enable retention/pruning only after external copy and verified restoration. See [backup documentation](../infra/backup/README.md).
+- Reuse the game's per-service backup plan and stable plan ID/tag if applicable. Offset the schedules of plans that share a repository, and use one scheduler. Keep all snapshots, with pruning disabled, until an independent external copy and a sample restore from it have been verified. Stop servers without a verified save hook manually before a backup. See [backup documentation](../infra/backup/README.md).
 - Plan a restore path that never writes to the only live copy: staged restore, validation, service lock, controlled shutdown, rollback, and verified restart. For game servers, verify expected world/save files and compatible versions.
 - Beszel already monitors Docker containers; confirm metrics visibility without exposing sockets or admin ports. Use service health checks where supported and document actionable failure indicators.
 - If the owner wants the service managed by the panel, consider the smithers.managed label and its actual discovery/scope filtering. Do not assume the label alone grants permissions. Use explicit service-level RBAC, per-operation permissions, restricted mount paths, and audit records. Never give the panel access to private backups or other unrelated files. Review the separately maintained panel repository and coordinate with its owner before changing its application code or API contract.
@@ -137,6 +137,8 @@ From infra, use the existing validation script on Windows or run the following f
     docker compose --env-file .env.prod --profile "*" config --quiet
     docker compose --env-file .env.dev --profile "*" config --services
     docker compose --env-file .env.dev --profile "*" config --profiles
+
+Compose validation accepts blank secrets, so also run bash ./check-env.sh for the environment and profile. Run bash tests/offline.sh from the repository root after changing scripts, templates, Compose files, or ignore rules, and extend it for new behavior.
 
 Do not print full resolved Compose config containing secrets. Validate defaults and ensure only expected services are selected; check route/port collisions and mount paths. Test only the new service and its required dependencies with disposable DEV data. Replace new-service with the actual Compose key:
 
