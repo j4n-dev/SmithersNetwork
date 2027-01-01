@@ -24,6 +24,55 @@ services:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
 
+  # Public, read-only status page (Gatus). Built from pinned upstream source: see status-page/README.md.
+  # It has no Docker socket and no credentials for other services; a host timer reports container health to it.
+  status-page:
+    build:
+      context: ./status-page
+    profiles: [status]
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    init: true
+    cpus: 0.5
+    mem_limit: 192m
+    pids_limit: 96
+    environment:
+      GATUS_CONFIG_PATH: /config/config.yaml
+      GATUS_LOG_LEVEL: WARN
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    volumes:
+      - type: bind
+        source: ./status-page/config.${ENVIRONMENT}.yaml
+        target: /config/config.yaml
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./data/${ENVIRONMENT}/status-page
+        target: /data
+        bind: {create_host_path: false}
+    networks: [app-proxy]
+    labels:
+      smithers.panel.internal: "true"
+      traefik.enable: "${STATUS_PAGE_ROUTE_ENABLED:-false}"
+      traefik.docker.network: smithers-${ENVIRONMENT}-web
+      # The result API accepts POST: only GET and HEAD may pass from outside.
+      traefik.http.routers.status-page.rule: "Host(`${STATUS_PAGE_HOST:-status.example.com}`) && (Method(`GET`) || Method(`HEAD`))"
+      traefik.http.routers.status-page.entrypoints: websecure
+      traefik.http.routers.status-page.middlewares: status-page-headers,status-page-rate
+      traefik.http.services.status-page.loadbalancer.server.port: "8080"
+      traefik.http.middlewares.status-page-headers.headers.contenttypenosniff: "true"
+      traefik.http.middlewares.status-page-headers.headers.framedeny: "true"
+      traefik.http.middlewares.status-page-headers.headers.referrerpolicy: "no-referrer"
+      traefik.http.middlewares.status-page-rate.ratelimit.average: "50"
+      traefik.http.middlewares.status-page-rate.ratelimit.burst: "100"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
 networks:
   app-proxy:
     name: smithers-${ENVIRONMENT}-web

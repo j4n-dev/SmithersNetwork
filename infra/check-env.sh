@@ -6,7 +6,7 @@ cd "$(dirname "$0")" || exit 2
 
 usage() {
   echo "Usage: bash ./check-env.sh dev|prod [profile ...]"
-  echo "Profiles: gtnh atm10 factorio 7dtd panel backup backup-cli beszel-agent, or all"
+  echo "Profiles: gtnh atm10 vanillaplus factorio 7dtd status panel backup backup-cli beszel-agent, or all"
 }
 
 env_name="${1:-}"
@@ -55,8 +55,8 @@ fi
 selected=" "
 add_profile() {
   case "$1" in
-    all|'*') selected=" gtnh atm10 factorio 7dtd panel backup backup-cli beszel-agent " ;;
-    gtnh|atm10|factorio|7dtd|panel|backup|backup-cli|beszel-agent) selected+="$1 " ;;
+    all|'*') selected=" gtnh atm10 vanillaplus factorio 7dtd status panel backup backup-cli beszel-agent " ;;
+    gtnh|atm10|vanillaplus|factorio|7dtd|status|panel|backup|backup-cli|beszel-agent) selected+="$1 " ;;
     *) return 1 ;;
   esac
 }
@@ -110,6 +110,12 @@ fi
 if enabled panel; then
   check_route "$panel" PANEL_ROUTE_ENABLED PANEL_HOST
 fi
+if enabled status; then
+  check_route "$services" STATUS_PAGE_ROUTE_ENABLED STATUS_PAGE_HOST
+fi
+if enabled vanillaplus; then
+  check_route "$minecraft" VANILLAPLUS_MAP_ROUTE_ENABLED VANILLAPLUS_MAP_HOST
+fi
 
 if [[ "$env_name" == prod && "$routes" == 1 ]]; then
   need "$traefik" TRAEFIK_CERTIFICATESRESOLVERS_LE_ACME_EMAIL "certificate account"
@@ -128,6 +134,23 @@ if enabled beszel-agent; then
   need "$root" BESZEL_TOKEN "shown when adding a system in the hub"
 fi
 
+# --- Status page ---
+if enabled status; then
+  status_config="services/status-page/config.$env_name.yaml"
+  if [[ ! -f "$status_config" ]]; then
+    fail "file: $status_config (copy config.example.yaml from the same directory)"
+  else
+    if grep -q REPLACE_WITH_ "$status_config"; then
+      fail "$status_config: a token is still the placeholder"
+    fi
+    if [[ "$env_name" == prod ]] && grep -Eq '^[^#]*example\.com' "$status_config"; then
+      fail "$status_config: still checks the example domain"
+    fi
+  fi
+  [[ -d "services/data/$env_name/status-page" ]] ||
+    fail "directory: services/data/$env_name/status-page (create it for UID 65532)"
+fi
+
 # --- Minecraft ---
 check_minecraft() { # KEY_PREFIX
   if is_true "$(get "$minecraft" "$1_ENABLE_WHITELIST")"; then
@@ -137,7 +160,10 @@ check_minecraft() { # KEY_PREFIX
   fi
   want "$minecraft" "$1_RCON_PASSWORD" "remote console and panel save hooks need it"
 }
-if enabled gtnh || enabled atm10; then
+if enabled vanillaplus && ! has_key "$minecraft" MINECRAFT_EULA; then
+  fail "$minecraft: MINECRAFT_EULA (this server has no earlier acceptance; read https://aka.ms/MinecraftEULA)"
+fi
+if enabled gtnh || enabled atm10 || enabled vanillaplus; then
   if ! has_key "$minecraft" MINECRAFT_EULA; then
     warn "$minecraft: MINECRAFT_EULA is absent; earlier acceptance is assumed, add the key to make it explicit"
   elif ! is_true "$(get "$minecraft" MINECRAFT_EULA)"; then
@@ -145,6 +171,7 @@ if enabled gtnh || enabled atm10; then
   fi
 fi
 if enabled gtnh; then check_minecraft GTNH; fi
+if enabled vanillaplus; then check_minecraft VANILLAPLUS; fi
 if enabled atm10; then
   check_minecraft ATM10
   need "$minecraft" CURSEFORGE_API_KEY "modpack installer; keep it in single quotes"
@@ -162,6 +189,7 @@ need_dir() { [[ -d "$1" ]] || fail "directory: $2"; }
 if enabled panel || enabled backup; then
   # Compose mounts every listed game path, so unused games need an empty directory.
   for dir in "minecraft/data/$env_name/gtnh/data" "minecraft/data/$env_name/atm10/data" \
+             "minecraft/data/$env_name/vanillaplus/data" \
              "games/data/$env_name/factorio" "games/data/$env_name/7dtd"; do
     need_dir "$dir" "$dir (restore it, or create it empty if the game is unused)"
   done
@@ -211,6 +239,28 @@ if enabled panel; then
               ops/docker-socket-proxy/haproxy.cfg ops/docker-socket-proxy/scope.lua; do
     [[ -f "$source_dir/$file" ]] || fail "panel checkout: $file below PANEL_SOURCE_DIR"
   done
+  # A checkout without its own .git would otherwise report the commit of this repository.
+  revision=$(get "$panel" PANEL_SOURCE_REVISION)
+  if [[ -z "$revision" ]]; then
+    [[ "$env_name" == dev ]] || warn "$panel: PANEL_SOURCE_REVISION is blank, so the panel source is not pinned"
+  elif [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+    fail "$panel: PANEL_SOURCE_REVISION (must be a full commit ID)"
+  elif [[ ! -e "$source_dir/.git" ]]; then
+    fail "panel checkout: no Git checkout below PANEL_SOURCE_DIR, so PANEL_SOURCE_REVISION cannot be verified"
+  elif [[ "$(git -C "$source_dir" rev-parse HEAD 2> /dev/null)" != "$revision" ]]; then
+    fail "panel checkout: its commit is not PANEL_SOURCE_REVISION"
+  elif ! changes=$(git -C "$source_dir" status --porcelain 2> /dev/null) || [[ -n "$changes" ]]; then
+    fail "panel checkout: it has local changes, so it is not PANEL_SOURCE_REVISION"
+  fi
+
+  # The panel ignores the whole list after one mistake and then refuses every older snapshot.
+  legacy=$(get "$panel" BACKUP_LEGACY_SNAPSHOT_IDS)
+  if [[ -n "$legacy" ]]; then
+    if [[ ! "$legacy" =~ ^plan:[A-Za-z0-9_.-]+=[0-9a-f]{64}(,plan:[A-Za-z0-9_.-]+=[0-9a-f]{64})*$ ]] ||
+       [[ -n "$(tr ',' '\n' <<< "$legacy" | sed 's/.*=//' | sort | uniq -d)" ]]; then
+      fail "$panel: BACKUP_LEGACY_SNAPSHOT_IDS (must be plan:<plan-id>=<64 hex digits>, comma-separated, each ID once)"
+    fi
+  fi
 
   need_dir "smithers-panel/data/$env_name/files" "smithers-panel/data/$env_name/files"
   games_repo=$(get "$panel" RESTIC_REPO_PATH)

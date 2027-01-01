@@ -34,6 +34,33 @@
       "actionCommand": {
         "command": "sh /hooks/panel-hook.sh end CONTAINER_NAME example"
       }
+    },
+    {
+      "conditions": [
+        "CONDITION_SNAPSHOT_SUCCESS"
+      ],
+      "onError": "ON_ERROR_IGNORE",
+      "actionCommand": {
+        "command": "sh /hooks/panel-hook.sh success CONTAINER_NAME example"
+      }
+    },
+    {
+      "conditions": [
+        "CONDITION_SNAPSHOT_ERROR"
+      ],
+      "onError": "ON_ERROR_IGNORE",
+      "actionCommand": {
+        "command": "sh /hooks/panel-hook.sh failed CONTAINER_NAME example"
+      }
+    },
+    {
+      "conditions": [
+        "CONDITION_SNAPSHOT_WARNING"
+      ],
+      "onError": "ON_ERROR_IGNORE",
+      "actionCommand": {
+        "command": "sh /hooks/panel-hook.sh warning CONTAINER_NAME example"
+      }
     }
   ]
 }

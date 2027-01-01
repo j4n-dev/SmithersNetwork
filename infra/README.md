@@ -51,12 +51,19 @@ Environment files are never rewritten, so existing settings such as HOST_BIND ke
 | *_ENABLE_WHITELIST | The image default applies; without listed players the server may be open. |
 | OBSIDIAN_REPLICAS | The service continues to start with the base stack. |
 | RESTIC_REPO_PATH | The default repository below backup/data is used. The panel does not start if it is missing. |
+| BACKUP_TIMEZONE | Europe/Berlin, as before. |
+| BACKUP_STOP_PROOF_*, BACKUP_LEGACY_SNAPSHOT_IDS | No planned stop for 7 Days to Die, and no older snapshot is accepted. |
+| PANEL_SOURCE_REVISION | The preflight warns in PROD and checks nothing. |
+| STATUS_PAGE_*, VANILLAPLUS_* | Safe defaults: loopback map port, public routes off, whitelist on. |
 
-Three changes apply regardless of the environment files:
+These changes apply regardless of the environment files:
 
 - The public Beszel route no longer serves the superuser interface or its login API. Use the loopback port through an SSH tunnel.
 - The backup services no longer create missing repository, staging, or secret directories. Create them deliberately; see the [backup guide](backup/README.md).
 - Backrest sees game data at /gameservers/<service>. Adjust existing plans that still use an earlier container path.
+- Backrest and the panel also mount minecraft/data/<environment>/vanillaplus/data. Create the directory empty if you do not use that server; otherwise both refuse to start. The preflight names it.
+- The hook script supports five steps. Plans with only the start and end hooks keep working, but a panel with snapshot trust refuses to restore their snapshots. See [consistent game backups](backup/README.md#consistent-game-backups).
+- If you already added your own status-page or vanillaplus service locally, remove or rename it before updating. Compose rejects a duplicate service, and the configuration paths differ. Compare ports, mounts, UID and image before recreating anything.
 
 Compare your local files with the current templates, run the preflight, and review the planned changes before applying an update.
 
@@ -68,6 +75,7 @@ Compare your local files with the current templates, run the preflight, and revi
 - [Traefik](traefik/README.md): proxy static configuration and TLS.
 - [Smithers Panel](smithers-panel/README.md): optional portal integration with an external application checkout.
 - [Backup](backup/README.md): Restic/Backrest backup infrastructure.
+- [Status page](services/status-page/README.md): optional public status page and health reports.
 - [Runner](runner/README.md): reserved runner integration.
 
 ## Environments, ports, and routes
@@ -121,4 +129,4 @@ On Linux:
       docker compose --env-file ".env.$env" --profile "*" config --quiet || break
     done
 
-These tests validate Compose configuration only, not production operation. An external source checkout is required to build the optional panel, so review and test that separately when it is available. Repository changes can be checked with bash tests/offline.sh from the project root. Before deployment, see the [security checklist](../SECURITY.md). For new services, follow [the integration guide](../docs/adding-a-service.md).
+These tests validate Compose configuration only, not production operation. An external source checkout is required to build the optional panel, so review and test that separately when it is available. Repository changes can be checked with bash tests/offline.sh from the project root. The [verification status](../docs/verification-status.md) lists what has been tested beyond that. Before deployment, see the [security checklist](../SECURITY.md). For new services, follow [the integration guide](../docs/adding-a-service.md).

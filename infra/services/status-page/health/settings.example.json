@@ -1,0 +1,8 @@
+{
+  "project": "smithers-prod",
+  "checks": [
+    {"key": "infrastructure_traefik", "service": "app-proxy", "token": "REPLACE_WITH_TOKEN_1"},
+    {"key": "infrastructure_backrest-interface", "url": "http://127.0.0.1:29898/", "token": "REPLACE_WITH_TOKEN_2"},
+    {"key": "reported-game-status_gt-new-horizons", "service": "gtnh", "token": "REPLACE_WITH_TOKEN_3"}
+  ]
+}

@@ -17,7 +17,7 @@ for module in . traefik games minecraft services smithers-panel backup; do
     command -v openssl >/dev/null || { echo 'openssl is required'; exit 2; }
     while IFS= read -r line || [[ -n "$line" ]]; do
       case "$line" in
-        DB_PASSWORD=|DB_ROOT_PASSWORD=|JWT_SECRET=|BACKUP_HOOK_TOKEN=|COUCHDB_PASSWORD=|GTNH_RCON_PASSWORD=|ATM10_RCON_PASSWORD=)
+        DB_PASSWORD=|DB_ROOT_PASSWORD=|JWT_SECRET=|BACKUP_HOOK_TOKEN=|COUCHDB_PASSWORD=|GTNH_RCON_PASSWORD=|ATM10_RCON_PASSWORD=|VANILLAPLUS_RCON_PASSWORD=)
           printf '%s%s\n' "$line" "$(openssl rand -hex 32)" ;;
         *) printf '%s\n' "$line" ;;
       esac

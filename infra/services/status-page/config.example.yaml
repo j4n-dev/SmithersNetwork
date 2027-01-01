@@ -1,0 +1,75 @@
+# Copy to config.dev.yaml or config.prod.yaml (ignored by Git) and keep only what you run.
+# List public addresses only: names, groups, results and times on this page are visible to everybody.
+metrics: false
+concurrency: 2
+storage:
+  type: sqlite
+  path: /data/status.db
+  maximum-number-of-results: 21600 # about 30 days at one check every two minutes
+  maximum-number-of-events: 100
+web:
+  port: 8080
+ui:
+  title: "Service status"
+  header: "Service status"
+  description: "Public reachability and reported health."
+  dashboard-heading: "Service status"
+  dashboard-subheading: "Game servers may be stopped on purpose and are then shown as offline."
+  default-sort-by: group
+
+# Hides addresses, conditions and error texts, which would describe the internal setup.
+x-hidden: &hidden
+  hide-conditions: true
+  hide-hostname: true
+  hide-port: true
+  hide-url: true
+  hide-errors: true
+x-client: &client
+  timeout: 5s
+  ignore-redirect: true
+  insecure: false
+
+endpoints:
+  - name: "Panel"
+    group: "Public web"
+    url: "https://panel.example.com/"
+    interval: 2m
+    client: *client
+    conditions: ["[STATUS] == 200"]
+    ui: *hidden
+  # A service behind a login is reachable when it asks for the login.
+  - name: "Notes"
+    group: "Public web"
+    url: "https://obsidian.example.com/"
+    interval: 2m
+    client: *client
+    conditions: ["[STATUS] == 401"]
+    ui: *hidden
+  # A game with a public server page: the page reports the state, this is not a join test.
+  # The group name "Reported game status" selects the Online/Offline label.
+  - name: "Factorio"
+    group: "Reported game status"
+    url: "https://factorio.example.com/api/v1/public/page"
+    interval: 2m
+    client: *client
+    conditions: ["[STATUS] == 200", "[BODY].status == online"]
+    ui: *hidden
+
+# Reported by health/send.py. Use a different random token for each: openssl rand -hex 32
+# Do not check a game behind Traefik by TCP: the proxy accepts the connection even when the game is down.
+external-endpoints:
+  - name: "Traefik"
+    group: "Infrastructure"
+    token: "REPLACE_WITH_TOKEN_1"
+    heartbeat:
+      interval: 3m
+  - name: "Backrest interface"
+    group: "Infrastructure"
+    token: "REPLACE_WITH_TOKEN_2"
+    heartbeat:
+      interval: 3m
+  - name: "GT New Horizons"
+    group: "Reported game status"
+    token: "REPLACE_WITH_TOKEN_3"
+    heartbeat:
+      interval: 3m

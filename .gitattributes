@@ -2,3 +2,5 @@
 *.png binary
 *.jpg binary
 *.zip binary
+# Context lines of a patch keep their own whitespace.
+*.patch -whitespace

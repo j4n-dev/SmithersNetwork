@@ -9,7 +9,7 @@ Modular infrastructure for private game servers and small web services using Doc
 | [infra](infra/docker-compose.yml) | Traefik (reverse proxy), Beszel (monitoring), internal Docker API proxies |
 | [games](infra/games/) | Non-Minecraft game servers |
 | [minecraft](infra/minecraft/) | Minecraft servers and modpacks |
-| [services](infra/services/) | General applications and supporting services |
+| [services](infra/services/) | General applications and supporting services, including an optional [status page](infra/services/status-page/README.md) |
 | [smithers-panel](infra/smithers-panel/) | Optional management portal integration; source maintained separately |
 | [runner](infra/runner/) | Reserved for an optional CI runner; inactive |
 | [backup](infra/backup/) | Restic and Backrest (optional) |
@@ -82,6 +82,7 @@ Updating an existing checkout? Read [the upgrade notes](infra/README.md#upgradin
 - Module READMEs for [Traefik](infra/traefik/README.md), [Games](infra/games/README.md), [Minecraft](infra/minecraft/README.md), [Services](infra/services/README.md), [Smithers Panel](infra/smithers-panel/README.md), [Runner](infra/runner/README.md), and [Backup](infra/backup/README.md).
 - [Smithers MOTD](ansible/motd/README.md): optional SSH login dashboard.
 - [Adding a service](docs/adding-a-service.md): reusable architecture, routing, firewall, backup, testing, and deployment checklist.
+- [Verification status](docs/verification-status.md): what has been tested, and what has not.
 - [Agent instructions](AGENTS.md) and [Claude Code instructions](CLAUDE.md): shared engineering and safety conventions.
 
 Example: list available services and profiles, then start or stop one selected service. Replace your-service with an actual service key:
@@ -99,7 +100,7 @@ From the repository root, on Linux or in Git Bash:
 
     bash tests/offline.sh
 
-This works on a temporary copy. It covers script behavior, both Compose models, upgrades from older environment files and the ignore rules. It starts no containers and does not replace a DEV smoke test.
+This works on a temporary copy. It covers script behavior, both Compose models, upgrades from older environment files and the ignore rules. It starts no containers and does not replace a DEV smoke test. Without Python 3, it skips the unit tests of the health reports; run them with python3 tests/test_status_health.py.
 
 ## Language convention
 

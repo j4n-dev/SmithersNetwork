@@ -129,6 +129,67 @@ services:
       traefik.tcp.services.atm10.loadbalancer.server.port: "25565"
     logging: *logs
 
+  # Fabric server with an optional BlueMap. The repository contains no mods: see README.md.
+  # Newer than the other servers, so a missing EULA key is not an earlier acceptance here.
+  vanillaplus:
+    image: ${VANILLAPLUS_IMAGE:-itzg/minecraft-server@sha256:20cb8ad099639389f5ca58cb37ef2eb1cb8cf16089f17211220b9aad8b52c49b}
+    profiles: [vanillaplus]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 120s
+    cpus: 3
+    mem_limit: "${VANILLAPLUS_MEMORY_LIMIT:-8g}"
+    pids_limit: 1024
+    environment:
+      EULA: "${MINECRAFT_EULA:-}"
+      TYPE: FABRIC
+      VERSION: "${VANILLAPLUS_MC_VERSION:-26.2}"
+      FABRIC_LOADER_VERSION: "${VANILLAPLUS_FABRIC_LOADER_VERSION:-0.20.1}"
+      MEMORY: "${VANILLAPLUS_MEMORY:-6G}"
+      ONLINE_MODE: "TRUE"
+      ENABLE_RCON: "TRUE"
+      RCON_PASSWORD: "${VANILLAPLUS_RCON_PASSWORD:-}"
+      ENABLE_WHITELIST: "${VANILLAPLUS_ENABLE_WHITELIST:-true}"
+      ENFORCE_WHITELIST: "${VANILLAPLUS_ENABLE_WHITELIST:-true}"
+      WHITELIST: "${VANILLAPLUS_WHITELIST:-}"
+      OPS: "${VANILLAPLUS_OPS:-}"
+      MAX_PLAYERS: "${VANILLAPLUS_MAX_PLAYERS:-10}"
+      VIEW_DISTANCE: "8"
+      SIMULATION_DISTANCE: "6"
+      MOTD: "${VANILLAPLUS_MOTD:-Vanilla Plus}"
+      UID: "${VANILLAPLUS_UID:-1504}"
+      GID: "${VANILLAPLUS_GID:-1504}"
+    volumes:
+      - ./data/${ENVIRONMENT}/vanillaplus/data:/data
+    # Published directly: a Traefik entry point would also listen while this server is off.
+    # The map has no login of its own, so its port stays on loopback whatever HOST_BIND says. RCON is not published.
+    ports:
+      - "${HOST_BIND}:${VANILLAPLUS_PORT:-25571}:25565/tcp"
+      - "127.0.0.1:${VANILLAPLUS_MAP_LOCAL_PORT:-28110}:8100/tcp"
+    networks: [minecraft-proxy, minecraft-control]
+    labels:
+      smithers.managed: "true"
+      traefik.enable: "${VANILLAPLUS_MAP_ROUTE_ENABLED:-false}"
+      traefik.docker.network: smithers-${ENVIRONMENT}-minecraft
+      # Read-only: no other method reaches the map's web server.
+      traefik.http.routers.vanillaplus-map.rule: "Host(`${VANILLAPLUS_MAP_HOST:-map.example.com}`) && (Method(`GET`) || Method(`HEAD`))"
+      traefik.http.routers.vanillaplus-map.entrypoints: websecure
+      traefik.http.routers.vanillaplus-map.service: vanillaplus-map
+      traefik.http.services.vanillaplus-map.loadbalancer.server.port: "8100"
+      traefik.http.routers.vanillaplus-map.middlewares: vanillaplus-map-headers,vanillaplus-map-rate
+      traefik.http.middlewares.vanillaplus-map-headers.headers.contenttypenosniff: "true"
+      traefik.http.middlewares.vanillaplus-map-headers.headers.referrerpolicy: "no-referrer"
+      traefik.http.middlewares.vanillaplus-map-rate.ratelimit.average: "100"
+      traefik.http.middlewares.vanillaplus-map-rate.ratelimit.burst: "200"
+    healthcheck:
+      test: ["CMD", "mc-health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 300s
+    security_opt: [no-new-privileges:true]
+    logging: *logs
+
 networks:
   minecraft-proxy:
     name: smithers-${ENVIRONMENT}-minecraft

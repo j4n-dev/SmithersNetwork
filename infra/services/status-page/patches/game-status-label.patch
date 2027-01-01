@@ -1,0 +1,53 @@
+diff --git a/web/app/src/components/EndpointCard.vue b/web/app/src/components/EndpointCard.vue
+index 62b91e2..4d79379 100644
+--- a/web/app/src/components/EndpointCard.vue
++++ b/web/app/src/components/EndpointCard.vue
+@@ -22,7 +22,7 @@
+           </div>
+         </div>
+         <div class="flex-shrink-0 ml-2">
+-          <StatusBadge :status="currentStatus" />
++          <StatusBadge :status="currentStatus" :game-status="endpoint.group === 'Reported game status'" />
+         </div>
+       </div>
+     </CardHeader>
+diff --git a/web/app/src/components/StatusBadge.vue b/web/app/src/components/StatusBadge.vue
+index 6ed4738..bbd2325 100644
+--- a/web/app/src/components/StatusBadge.vue
++++ b/web/app/src/components/StatusBadge.vue
+@@ -14,6 +14,10 @@ const props = defineProps({
+     type: String,
+     required: true,
+     validator: (value) => ['healthy', 'unhealthy', 'degraded', 'unknown'].includes(value)
++  },
++  gameStatus: {
++    type: Boolean,
++    default: false
+   }
+ })
+ 
+@@ -33,9 +37,9 @@ const variant = computed(() => {
+ const label = computed(() => {
+   switch (props.status) {
+     case 'healthy':
+-      return 'Healthy'
++      return props.gameStatus ? 'Online' : 'Healthy'
+     case 'unhealthy':
+-      return 'Unhealthy'
++      return props.gameStatus ? 'Offline' : 'Unhealthy'
+     case 'degraded':
+       return 'Degraded'
+     default:
+diff --git a/web/app/src/views/EndpointDetails.vue b/web/app/src/views/EndpointDetails.vue
+index 68eefa4..4f0530a 100644
+--- a/web/app/src/views/EndpointDetails.vue
++++ b/web/app/src/views/EndpointDetails.vue
+@@ -17,7 +17,7 @@
+                 <span v-if="hostname">{{ hostname }}</span>
+               </div>
+             </div>
+-            <StatusBadge :status="currentHealthStatus" />
++            <StatusBadge :status="currentHealthStatus" :game-status="endpointStatus.group === 'Reported game status'" />
+           </div>
+ 
+           <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-4">

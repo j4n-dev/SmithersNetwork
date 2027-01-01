@@ -83,6 +83,12 @@ CLAUDE.local.md
 /infra/backup/*.json
 !/infra/backup/*.example.json
 
+# Local status page configuration and health settings contain tokens
+/infra/services/status-page/config.*
+!/infra/services/status-page/config.example.yaml
+/infra/services/status-page/health/settings*.json
+!/infra/services/status-page/health/settings.example.json
+
 # Runner registration files
 /infra/runner/*
 !/infra/runner/README.md

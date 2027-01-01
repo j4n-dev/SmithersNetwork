@@ -1,0 +1,7 @@
+# The context also holds local configurations with tokens: send only the build inputs.
+*
+!Dockerfile
+!patched.sha256
+!patches
+!LICENSE
+!THIRD-PARTY.md

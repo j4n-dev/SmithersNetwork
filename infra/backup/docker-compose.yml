@@ -6,7 +6,8 @@ services:
     profiles: [backup]
     restart: unless-stopped
     environment:
-      TZ: Europe/Berlin
+      # Shared with the panel: planned stops compare this clock with their window.
+      TZ: "${BACKUP_TIMEZONE:-Europe/Berlin}"
       BACKREST_PORT: "0.0.0.0:9898"
       BACKREST_CONFIG: /config/config.json
       BACKREST_DATA: /data
@@ -38,6 +39,11 @@ services:
       - type: bind
         source: ../minecraft/data/${ENVIRONMENT}/atm10/data
         target: /gameservers/atm10
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../minecraft/data/${ENVIRONMENT}/vanillaplus/data
+        target: /gameservers/vanillaplus
         read_only: true
         bind: {create_host_path: false}
       - type: bind

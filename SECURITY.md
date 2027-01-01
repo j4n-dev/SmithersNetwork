@@ -46,6 +46,9 @@ Never force-add production files with git add -f. Secrets must not exist in Git 
 ## Known limitations
 
 - The panel backend's Docker access is restricted but is not equivalent to a complete sandbox. The panel also shares an internal control network with the Minecraft servers, so its hook endpoint relies on its token.
-- Panel backup and restore have not been verified end to end with every supported game.
+- Panel backup and restore have not been verified end to end with every supported game. See the [verification status](docs/verification-status.md).
+- The backup hook token can stop and start game servers for which an administrator enabled the planned stop. Keep the hook network limited to the panel and Backrest.
+- The optional health report for the status page runs as root on the host, because it reads container states from Docker.
+- The status page image contains one unmaintained, unused Go package; see its [known remainder](infra/services/status-page/README.md#known-remainder).
 - Several image tags are mutable, and mods downloaded at startup are not verified by checksum.
 - Static Compose validation and basic local smoke tests do not establish production readiness. Perform a dependency and runtime security review before exposing services publicly.
